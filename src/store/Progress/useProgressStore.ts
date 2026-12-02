@@ -1,38 +1,22 @@
 import { create } from 'zustand';
 
-import type { ILevelProgress, LevelType } from '../../interfaces/Level';
-import type { IProgressStore } from './interface';
+import { LEVELS } from '../../data/Levels';
 
-const TYPE_NAMES: Record<LevelType, string> = {
-    linear: 'Линейный алгоритм',
-    collect: 'Сбор предметов',
-    conditions: 'Условия',
-    loops: 'Циклы',
-};
+import type { ILevelProgress } from '../../interfaces/Level';
+import type { IProgressStore } from './interface';
 
 /*
 Генерация 25 уровней: 5 глав по 5 уровней.
 Уровень 1 доступен, остальные заблокированы.
 */
 function createInitialLevels(): ILevelProgress[] {
-    const types: LevelType[] = ['linear', 'collect', 'conditions', 'loops', 'linear'];
-    const levels: ILevelProgress[] = [];
-    let id = 1;
-
-    for (const type of types) {
-        for (let i = 1; i <= 5; i++) {
-            levels.push({
-                id,
-                name: `${TYPE_NAMES[type]} ${i}`,
-                type,
-                status: id === 1 ? 'available' : 'locked',
-                stars: 0,
-            });
-            id++;
-        }
-    }
-
-    return levels;
+    return LEVELS.map((level, index) => ({
+        id: level.id,
+        name: level.name,
+        type: level.type,
+        status: index === 0 ? 'available' : 'locked',
+        stars: 0,
+    }));
 }
 
 // Zustand-стор прогресса: уровни, монеты, действия
