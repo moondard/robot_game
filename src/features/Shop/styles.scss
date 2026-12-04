@@ -68,6 +68,15 @@
             box-shadow: $shadow-md;
             border-color: $accent-primary;
         }
+
+        &--owned {
+            border-color: $success;
+        }
+    }
+
+    &__card-icon {
+        font-size: 36px;
+        line-height: 1;
     }
 
     &__card-name {
@@ -80,6 +89,12 @@
         font-size: $font-size-sm;
         color: $text-muted;
         flex: 1;
+    }
+
+    &__card-stock {
+        font-size: $font-size-sm;
+        font-weight: 700;
+        color: $accent-secondary;
     }
 
     &__card-footer {
@@ -103,8 +118,23 @@
         font-size: $font-size-sm;
         transition: opacity 0.2s;
 
-        &:hover {
+        &:hover:not(:disabled) {
             opacity: 0.9;
         }
+
+        &:disabled {
+            background: $bg-input;
+            color: $text-muted;
+            cursor: not-allowed;
+        }
+    }
+
+    &__message {
+        max-width: 900px;
+        margin: 0 auto $space-md;
+        min-height: 20px;
+        font-size: $font-size-sm;
+        color: $text-muted;
+        text-align: center;
     }
 }
