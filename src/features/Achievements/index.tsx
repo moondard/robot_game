@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 
-import { getProgressLabelForView, useAchievementViews } from "./selectors";
+import { getProgressLabelForView, useAchievementViews } from './selectors';
 
 import './styles.scss';
 

@@ -1,11 +1,22 @@
 import type {
+    AllowedCommand,
     CellType,
     Command,
     Direction,
+    ExecutionError,
+    ExecutionEvent,
+    GoalFailure,
+    IExecutionResult,
     IExecutionStep,
+    IGoalParams,
+    IGoalResult,
     ILevel,
     IRobotState,
+    IStepNote,
 } from '../../interfaces/Level';
+
+// Технический лимит событий выполнения: защита от зависания
+const MAX_EVENTS = 2000;
 
 // Поворот направления на 90°
 function rotate(dir: Direction, turn: 'left' | 'right'): Direction {
@@ -25,7 +36,7 @@ function getNext(pos: { x: number; y: number }, dir: Direction) {
     }
 }
 
-// Проверка: стена ли впереди
+// Проверка: стена ли впереди (граница поля считается стеной)
 function isWallAhead(state: IRobotState, grid: CellType[][]): boolean {
     const next = getNext(state, state.direction);
     if (next.y < 0 || next.y >= grid.length) return true;
@@ -34,152 +45,168 @@ function isWallAhead(state: IRobotState, grid: CellType[][]): boolean {
 }
 
 /*
-Выполнить программу и вернуть массив шагов.
-Каждый шаг — новое состояние робота + id активного блока + лог.
-Если ошибка (стена) — шаг с error, выполнение прекращается.
+Выполнить программу и вернуть трассировку.
+
+Каждый шаг — событие с состоянием робота, сеткой и путём активных блоков
+(path: от корня программы до текущего блока). Управляющие блоки
+(repeat/if) порождают события enter/exit, поэтому видны в отладчике.
+
+Ошибки: стена впереди или превышение лимита событий — выполнение останавливается.
 */
-export function execute(
-    program: Command[],
-    level: ILevel
-): IExecutionStep[] {
+export function execute(program: Command[], level: ILevel): IExecutionResult {
     const steps: IExecutionStep[] = [];
+    const usedCommands = new Set<AllowedCommand>();
+
     let state: IRobotState = { ...level.start };
-    const grid = level.grid.map((row) => [...row]);
+    let grid: CellType[][] = level.grid.map((row) => [...row]);
+    let eventCount = 0;
 
-    // Рекурсивное выполнение команды
-    function run(cmd: Command): boolean {
-        switch (cmd.type) {
-            case 'move': {
-                if (isWallAhead(state, grid)) {
-                    steps.push({
-                        state: { ...state },
-                        grid: grid.map(row => [...row]),
-                        activeBlockId: cmd.id,
-                        log: 'Стена! Робот не может пройти',
-                        error: 'wall',
-                    });
-                    return false;
-                }
-                const next = getNext(state, state.direction);
-                state = { ...state, x: next.x, y: next.y };
-                steps.push({
-                    state: { ...state },
-                    grid: grid.map(row => [...row]),
-                    activeBlockId: cmd.id,
-                    log: `Шаг вперёд → (${state.x}, ${state.y})`,
-                });
-                return true;
+    const snapshot = () => grid.map((row) => [...row]);
+
+    const push = (event: ExecutionEvent, blockId: string, path: string[], note?: IStepNote, error?: ExecutionError) => {
+        eventCount += 1;
+        steps.push({
+            state: { ...state },
+            grid: snapshot(),
+            blockId,
+            path: [...path],
+            event,
+            note,
+            error,
+        });
+    };
+
+    // Рекурсивное выполнение списка команд. false — выполнение остановлено
+    function run(commands: Command[], path: string[]): boolean {
+        for (const cmd of commands) {
+            if (eventCount >= MAX_EVENTS) {
+                push('error', cmd.id, [...path, cmd.id], { kind: 'limit' }, 'limit');
+                return false;
             }
 
-            case 'turn': {
-                state = { ...state, direction: rotate(state.direction, cmd.direction) };
-                steps.push({
-                    state: { ...state },
-                    grid: grid.map(row => [...row]),
-                    activeBlockId: cmd.id,
-                    log: `Поворот ${cmd.direction === 'left' ? 'налево' : 'направо'} → ${state.direction}`,
-                });
-                return true;
-            }
-
-            case 'pick': {
-                const cell = grid[state.y][state.x];
-                if (cell === 'coin') {
-                    state = { ...state, coins: state.coins + 1 };
-                    grid[state.y][state.x] = 'empty'; // монета исчезает
-                    steps.push({
-                        state: { ...state },
-                        grid: grid.map(row => [...row]),
-                        activeBlockId: cmd.id,
-                        log: `Монета собрана! Всего: ${state.coins}`,
-                    });
-                } else {
-                    steps.push({
-                        state: { ...state },
-                        grid: grid.map(row => [...row]),
-                        activeBlockId: cmd.id,
-                        log: 'Здесь нет монеты',
-                    });
-                }
-                return true;
-            }
-
-            case 'repeat': {
-                for (let i = 0; i < cmd.times; i++) {
-                    for (const inner of cmd.body) {
-                        if (!run(inner)) return false;
+            switch (cmd.type) {
+                case 'move': {
+                    if (isWallAhead(state, grid)) {
+                        push('error', cmd.id, [...path, cmd.id], { kind: 'blocked', at: { x: state.x, y: state.y } }, 'wall');
+                        return false;
                     }
+                    usedCommands.add('move');
+                    const from = { x: state.x, y: state.y };
+                    const next = getNext(state, state.direction);
+                    state = { ...state, x: next.x, y: next.y };
+                    push('state', cmd.id, [...path, cmd.id], { kind: 'move', from, to: { x: next.x, y: next.y } });
+                    break;
                 }
-                return true;
+
+                case 'turn': {
+                    usedCommands.add('turn');
+                    const from = state.direction;
+                    const to = rotate(state.direction, cmd.direction);
+                    state = { ...state, direction: to };
+                    push('state', cmd.id, [...path, cmd.id], { kind: 'turn', from, to });
+                    break;
+                }
+
+                case 'pick': {
+                    usedCommands.add('pick');
+                    const collected = grid[state.y]?.[state.x] === 'coin';
+                    if (collected) {
+                        state = { ...state, coins: state.coins + 1 };
+                        grid = grid.map((row, y) =>
+                            row.map((cell, x) => (y === state.y && x === state.x ? 'empty' : cell)),
+                        );
+                    }
+                    push('state', cmd.id, [...path, cmd.id], { kind: 'pick', collected });
+                    break;
+                }
+
+                case 'repeat': {
+                    const times = Math.max(1, Math.min(10, Math.round(cmd.times)));
+                    const bodyPath = [...path, cmd.id];
+                    let bodyRan = false;
+
+                    for (let i = 1; i <= times; i++) {
+                        if (eventCount >= MAX_EVENTS) {
+                            push('error', cmd.id, bodyPath, { kind: 'limit' }, 'limit');
+                            return false;
+                        }
+                        push('enter', cmd.id, bodyPath, { kind: 'repeat-iteration', index: i, total: times });
+                        if (cmd.body.length === 0) continue;
+                        bodyRan = true;
+                        if (!run(cmd.body, bodyPath)) return false;
+                    }
+
+                    if (bodyRan) usedCommands.add('repeat');
+                    push('exit', cmd.id, path, { kind: 'exit' });
+                    break;
+                }
+
+                case 'if': {
+                    const result = cmd.condition === 'wallAhead' && isWallAhead(state, grid);
+                    const bodyPath = [...path, cmd.id];
+                    push('enter', cmd.id, bodyPath, { kind: 'if-check', result });
+                    if (result && cmd.then.length > 0) {
+                        usedCommands.add('if');
+                        if (!run(cmd.then, bodyPath)) return false;
+                    }
+                    push('exit', cmd.id, path, { kind: 'exit' });
+                    break;
+                }
             }
 
-            case 'if': {
-                const cond = cmd.condition === 'wallAhead' && isWallAhead(state, grid);
-                if (cond) {
-                    for (const inner of cmd.then) {
-                        if (!run(inner)) return false;
-                    }
-                }
-                return true;
+            if (eventCount >= MAX_EVENTS) {
+                push('error', cmd.id, [...path, cmd.id], { kind: 'limit' }, 'limit');
+                return false;
             }
         }
+        return true;
     }
 
-    for (const cmd of program) {
-        if (!run(cmd)) break;
-    }
+    run(program, []);
 
-    return steps;
+    return { steps, usedCommands: [...usedCommands] };
 }
 
 /*
-Проверка цели уровня и расчёт звёзд
-Победа: робот на выходе
-Сбор монет не обязателен для победы — влияет только на звёзды
-Звёзды:
-    3 - все монеты собраны и длина программы меньше или равна оптимальной;
-    2 - одно из условий нарушено;
-    1 - оба условия нарушены, но победа есть;
-    0 - не победа
+Проверка цели уровня и расчёт звёзд.
+
+Победа: выход + все монеты (если требуются) + обязательные команды.
+Звёзды: 3 — blockCount <= parBlocks, 2 — в пределах допуска, 1 — победа с перерасходом.
 */
 export function checkGoal(
     level: ILevel,
     finalState: IRobotState,
-    programLength: number
-): { success: boolean; stars: number } {
-    const cell = level.grid[finalState.y]?.[finalState.x];
-    const atExit = cell === 'exit';
+    params: IGoalParams,
+): IGoalResult {
+    const failures: GoalFailure[] = [];
 
-    // Дошёл ли до выхода
-    const atExitGoal = level.goal.robotAtExit ? atExit : true;
-    const success = atExitGoal;
+    const atExit = level.grid[finalState.y]?.[finalState.x] === 'exit';
+    if (level.goal.reachExit && !atExit) failures.push('exit');
 
-    // Если не победа — 0 звёзд
-    if (!success) {
-        return { success: false, stars: 0 };
+    if (level.goal.collectAllCoins && finalState.coins < countCoins(level.grid)) {
+        failures.push('coins');
     }
 
-    // Все ли монеты собраны (для уровней без монет — true)
-    const allCoins = level.goal.allCoinsCollected
-        ? finalState.coins >= countCoins(level.grid)
-        : true;
+    const required = level.goal.requiredCommands ?? [];
+    const used = new Set(params.usedCommands);
+    const missing = required.filter((command) => !used.has(command));
+    if (missing.length > 0) failures.push('required');
 
-    // Уложился ли в оптимальное число команд
-    const optimal = level.goal.maxCommands ?? Infinity;
-    const inOptimal = programLength <= optimal;
+    if (failures.length > 0) {
+        return { success: false, stars: 0, failures };
+    }
 
-    // Расчёт звёзд
+    const par = level.goal.parBlocks;
+    const tolerance = par + Math.max(2, Math.ceil(par * 0.25));
+
     let stars = 1;
-    if (allCoins && inOptimal) {
-        stars = 3;
-    } else if (allCoins || inOptimal) {
-        stars = 2;
-    }
+    if (params.blockCount <= par) stars = 3;
+    else if (params.blockCount <= tolerance) stars = 2;
 
-    return { success: true, stars };
+    return { success: true, stars, failures: [] };
 }
 
-// Подсчёт монет на исходной сетке (до выполнения)
+// Подсчёт монет на исходной сетке уровня
 function countCoins(grid: CellType[][]): number {
     let count = 0;
     for (const row of grid) {

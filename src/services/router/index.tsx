@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom';
 
 import { Auth } from '../../features/Auth';
 import { Shop } from '../../features/Shop';
@@ -8,6 +8,15 @@ import { LevelMap } from '../../features/LevelMap';
 import { Achievements } from '../../features/Achievements';
 
 import { getUser } from '../session';
+
+/*
+Экран игры с key по id уровня: смена уровня полностью пересоздаёт
+компонент, поэтому программа и трассировка не переносятся между уровнями.
+*/
+function GameScreen() {
+    const { id } = useParams<{ id: string }>();
+    return <Game key={id ?? 'none'} />;
+}
 
 /* 
 Обёртка для защищённых маршрутов
@@ -30,7 +39,7 @@ export function AppRouter() {
                 <Route path="/menu" element={<ProtectedRoute><MainMenu /></ProtectedRoute>} />
                 <Route path="/game/:id" element={
                     <ProtectedRoute>
-                        <Game />
+                        <GameScreen />
                     </ProtectedRoute>
                 } />
                 <Route path="/map" element={

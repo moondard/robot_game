@@ -1,26 +1,33 @@
 @use '../../styles/variables' as *;
 
 .board {
-    display: inline-flex;
-    flex-direction: column;
-    gap: 4px;
+    // Адаптивный размер клетки: на мобильных поле сжимается
+    --board-cell: clamp(40px, 11vw, 64px);
+    --board-gap: 4px;
+
+    display: inline-block;
     padding: $space-md;
     background: $bg-panel;
     border-radius: $radius-lg;
     box-shadow: $shadow-md;
 
-    &__row {
-        display: flex;
-        gap: 4px;
+    &__field {
+        position: relative;
+    }
+
+    &__grid {
+        display: grid;
+        grid-template-columns: repeat(var(--board-cols), var(--board-cell));
+        gap: var(--board-gap);
     }
 
     &__cell {
-        width: 64px;
-        height: 64px;
+        width: var(--board-cell);
+        height: var(--board-cell);
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 32px;
+        font-size: calc(var(--board-cell) * 0.5);
         border-radius: $radius-sm;
         background: $bg-input;
 
@@ -38,15 +45,28 @@
     }
 
     &__robot {
-        position: relative;
-        font-size: 40px;
-        line-height: 1;
+        position: absolute;
+        width: var(--board-cell);
+        height: var(--board-cell);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        z-index: 1;
+        transition: left 0.3s ease, top 0.3s ease;
+
+        &-icon {
+            font-size: calc(var(--board-cell) * 0.55);
+            line-height: 1;
+        }
 
         &-dir {
             position: absolute;
-            bottom: -4px;
-            right: -8px;
-            font-size: 14px;
+            bottom: 0;
+            right: 0;
+            font-size: calc(var(--board-cell) * 0.28);
+            line-height: 1;
+            transition: transform 0.3s ease;
         }
     }
 }

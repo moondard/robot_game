@@ -51,6 +51,18 @@
         margin-bottom: $space-lg;
     }
 
+    &__chapter {
+        max-width: 1000px;
+        margin: 0 auto $space-lg;
+    }
+
+    &__chapter-title {
+        font-size: $font-size-md;
+        font-weight: 700;
+        color: $text-main;
+        margin-bottom: $space-sm;
+    }
+
     &__grid {
         display: grid;
         grid-template-columns: repeat(5, 1fr);

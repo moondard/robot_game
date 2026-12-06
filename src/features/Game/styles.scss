@@ -40,7 +40,7 @@
     &__content {
         flex: 1;
         display: grid;
-        grid-template-columns: 1fr 380px;
+        grid-template-columns: 1fr 400px;
         gap: $space-lg;
         align-items: start;
         max-width: 1100px;
@@ -79,8 +79,57 @@
         text-align: center;
     }
 
+    // Панель задания
+    &__goal {
+        display: flex;
+        flex-direction: column;
+        gap: $space-xs;
+        padding: $space-sm $space-md;
+        background: $bg-page;
+        border-radius: $radius-md;
+    }
+
+    &__goal-title {
+        font-size: $font-size-md;
+        font-weight: 700;
+        color: $text-main;
+    }
+
+    &__goal-item {
+        font-size: $font-size-sm;
+        color: $text-main;
+    }
+
+    &__goal-par {
+        color: $text-muted;
+        font-size: $font-size-sm;
+    }
+
+    &__goal-cmd {
+        display: inline-block;
+        margin-right: $space-xs;
+        padding: 2px $space-sm;
+        background: $bg-input;
+        border-radius: $radius-sm;
+        font-weight: 700;
+        font-size: 13px;
+        color: $text-muted;
+
+        &--done {
+            background: rgba($success, 0.15);
+            color: $text-main;
+        }
+    }
+
+    &__goal-hint {
+        font-size: $font-size-sm;
+        color: $text-muted;
+    }
+
+    // Управление выполнением
     &__actions {
         display: flex;
+        flex-wrap: wrap;
         gap: $space-sm;
     }
 
@@ -92,6 +141,23 @@
         border-radius: $radius-md;
         font-weight: 700;
         font-size: $font-size-md;
+
+        &:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        &:hover:not(:disabled) {
+            opacity: 0.9;
+        }
+    }
+
+    &__step {
+        padding: $space-md;
+        background: $accent-mint;
+        color: $text-light;
+        border-radius: $radius-md;
+        font-weight: 700;
 
         &:disabled {
             opacity: 0.4;
@@ -120,20 +186,120 @@
         }
     }
 
-    &__result {
-        padding: $space-md;
-        border-radius: $radius-md;
-        text-align: center;
-        font-weight: 700;
+    &__speed {
+        display: flex;
+        align-items: center;
+        gap: $space-xs;
+        font-size: $font-size-sm;
+        color: $text-muted;
+    }
 
-        &--win {
-            background: rgba($success, 0.15);
-            color: $success;
+    &__speed-btn {
+        width: 36px;
+        padding: $space-xs;
+        background: $bg-input;
+        border-radius: $radius-sm;
+        font-size: 13px;
+        font-weight: 700;
+        color: $text-main;
+
+        &--active {
+            background: $accent-secondary;
+            color: $text-light;
         }
 
-        &--fail {
-            background: rgba($error, 0.15);
-            color: $error;
+        &:hover:not(&--active) {
+            background: $border-color;
+        }
+    }
+
+    &__run-error {
+        padding: $space-sm $space-md;
+        background: rgba($error, 0.12);
+        border-radius: $radius-md;
+        font-size: $font-size-sm;
+        color: $error;
+    }
+
+    // Диалог результата
+    &__overlay {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(44, 62, 80, 0.5);
+        z-index: 10;
+        padding: $space-md;
+    }
+
+    &__dialog {
+        width: min(420px, 100%);
+        padding: $space-lg;
+        background: $bg-panel;
+        border-radius: $radius-lg;
+        box-shadow: $shadow-md;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: $space-md;
+        text-align: center;
+    }
+
+    &__dialog-title {
+        font-size: $font-size-lg;
+        font-weight: 700;
+        color: $text-main;
+    }
+
+    &__dialog-stars {
+        display: flex;
+        gap: $space-sm;
+    }
+
+    &__dialog-star {
+        font-size: 32px;
+        color: $border-color;
+
+        &--filled {
+            color: $warning;
+        }
+    }
+
+    &__dialog-text {
+        font-size: $font-size-sm;
+        color: $text-muted;
+    }
+
+    &__dialog-blocks {
+        margin-top: $space-xs;
+    }
+
+    &__dialog-actions {
+        display: flex;
+        gap: $space-sm;
+        width: 100%;
+    }
+
+    &__dialog-btn {
+        flex: 1;
+        padding: $space-sm $space-md;
+        background: $bg-input;
+        color: $text-main;
+        border-radius: $radius-md;
+        font-weight: 700;
+
+        &:hover {
+            background: $border-color;
+        }
+
+        &--primary {
+            background: $accent-primary;
+            color: $text-light;
+
+            &:hover {
+                opacity: 0.9;
+            }
         }
     }
 }

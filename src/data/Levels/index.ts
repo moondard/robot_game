@@ -1,27 +1,31 @@
 import type { ILevel } from '../../interfaces/Level';
 
 /*
-Данные уровней.
-25 уровней, 5 групп по 5
-Группа 1 (1–5):   linear     — move, turn
-Группа 2 (6–10):  collect    — + pick
-Группа 3 (11–15): conditions — + if (wallAhead)
-Группа 4 (16–20): loops      — + repeat
-Группа 5 (21–25): linear     — все команды (финальный экзамен)
+Данные уровней: 5 глав по 5 уровней.
+
+Глава 1 (1–5):   basics     — move, turn: базовое движение
+Глава 2 (6–10):  collect    — + pick, монеты обязательны для победы
+Глава 3 (11–15): conditions — + if, обязательная команда
+Глава 4 (16–20): loops      — + repeat, обязательная команда
+Глава 5 (21–25): exam       — все команды, финальный экзамен
+
+parBlocks — рекурсивный подсчёт блоков (тело repeat/if считается один раз).
+Все пороги проверены эталонными решениями (см. ./solutions и services/levels/validate).
 */
 export const LEVELS: ILevel[] = [
-    // ========== ГРУППА 1: LINEAR (move, turn) ==========
+    // ========== ГЛАВА 1: BASICS (move, turn) ==========
 
     // 1.1: 3 шага вправо
     {
         id: 1,
         name: 'Первый шаг',
-        type: 'linear',
+        chapter: 'basics',
+        objective: 'reach-exit',
         grid: [
             ['empty', 'empty', 'empty', 'exit'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, maxCommands: 3 },
+        goal: { reachExit: true, parBlocks: 3 },
         allowedCommands: ['move', 'turn'],
         hint: 'Три раза «Вперёд»',
     },
@@ -30,39 +34,42 @@ export const LEVELS: ILevel[] = [
     {
         id: 2,
         name: 'Поворот',
-        type: 'linear',
+        chapter: 'basics',
+        objective: 'reach-exit',
         grid: [
             ['empty', 'empty', 'empty'],
             ['empty', 'wall', 'empty'],
             ['empty', 'empty', 'exit'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, maxCommands: 5 },
+        goal: { reachExit: true, parBlocks: 5 },
         allowedCommands: ['move', 'turn'],
-        hint: 'Вправо 2, вниз 2',
+        hint: 'Вправо 2, затем вниз 2',
     },
 
-    // 1.3: зигзаг
+    // 1.3: обход стены
     {
         id: 3,
-        name: 'Зигзаг',
-        type: 'linear',
+        name: 'Обход',
+        chapter: 'basics',
+        objective: 'reach-exit',
         grid: [
             ['empty', 'empty', 'empty', 'empty'],
             ['empty', 'wall', 'wall', 'empty'],
             ['empty', 'empty', 'empty', 'exit'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, maxCommands: 7 },
+        goal: { reachExit: true, parBlocks: 6 },
         allowedCommands: ['move', 'turn'],
-        hint: 'Обойди стены: вправо, вниз, влево, вниз, вправо',
+        hint: 'Вправо 3, затем вниз 2',
     },
 
     // 1.4: лабиринт с тупиком
     {
         id: 4,
         name: 'Лабиринт',
-        type: 'linear',
+        chapter: 'basics',
+        objective: 'reach-exit',
         grid: [
             ['empty', 'empty', 'empty', 'wall', 'empty'],
             ['wall', 'wall', 'empty', 'wall', 'empty'],
@@ -70,41 +77,42 @@ export const LEVELS: ILevel[] = [
             ['empty', 'wall', 'wall', 'wall', 'exit'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, maxCommands: 10 },
+        goal: { reachExit: true, parBlocks: 10 },
         allowedCommands: ['move', 'turn'],
-        hint: 'Иди вниз, потом вправо до конца, потом вниз',
+        hint: 'Вперёд 2, вниз 2, вправо 2, вниз',
     },
 
-    // 1.5: длинный путь
+    // 1.5: змейка по спирали
     {
         id: 5,
         name: 'Долгая дорога',
-        type: 'linear',
+        chapter: 'basics',
+        objective: 'reach-exit',
         grid: [
-            ['empty', 'empty', 'empty', 'empty', 'empty'],
-            ['wall', 'wall', 'wall', 'wall', 'empty'],
-            ['empty', 'empty', 'empty', 'empty', 'empty'],
-            ['empty', 'wall', 'wall', 'wall', 'wall'],
-            ['empty', 'empty', 'empty', 'empty', 'exit'],
+            ['empty', 'empty', 'empty', 'empty'],
+            ['wall', 'wall', 'wall', 'empty'],
+            ['empty', 'empty', 'empty', 'empty'],
+            ['exit', 'wall', 'wall', 'wall'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, maxCommands: 12 },
+        goal: { reachExit: true, parBlocks: 12 },
         allowedCommands: ['move', 'turn'],
-        hint: 'Змейкой: вправо, вниз, влево, вниз, вправо, вниз, влево, вниз, вправо',
+        hint: 'Вправо 3, вниз 2, влево 3, вниз',
     },
 
-    // ========== ГРУППА 2: COLLECT (+ pick) ==========
+    // ========== ГЛАВА 2: COLLECT (+ pick) ==========
 
     // 2.1: одна монета на пути
     {
         id: 6,
         name: 'Первая монета',
-        type: 'collect',
+        chapter: 'collect',
+        objective: 'collect-all',
         grid: [
             ['empty', 'coin', 'empty', 'exit'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, allCoinsCollected: true, maxCommands: 4 },
+        goal: { reachExit: true, collectAllCoins: true, parBlocks: 4 },
         allowedCommands: ['move', 'turn', 'pick'],
         hint: 'Вперёд, взять, вперёд, вперёд',
     },
@@ -113,13 +121,14 @@ export const LEVELS: ILevel[] = [
     {
         id: 7,
         name: 'Две монеты',
-        type: 'collect',
+        chapter: 'collect',
+        objective: 'collect-all',
         grid: [
             ['empty', 'coin', 'empty', 'empty'],
             ['empty', 'wall', 'coin', 'exit'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, allCoinsCollected: true, maxCommands: 7 },
+        goal: { reachExit: true, collectAllCoins: true, parBlocks: 8 },
         allowedCommands: ['move', 'turn', 'pick'],
         hint: 'Собери обе монеты и дойди до выхода',
     },
@@ -128,121 +137,127 @@ export const LEVELS: ILevel[] = [
     {
         id: 8,
         name: 'Углы',
-        type: 'collect',
+        chapter: 'collect',
+        objective: 'collect-all',
         grid: [
             ['coin', 'empty', 'empty', 'coin'],
             ['empty', 'wall', 'wall', 'empty'],
             ['empty', 'empty', 'empty', 'exit'],
         ],
         start: { x: 0, y: 2, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, allCoinsCollected: true, maxCommands: 12 },
+        goal: { reachExit: true, collectAllCoins: true, parBlocks: 12 },
         allowedCommands: ['move', 'turn', 'pick'],
-        hint: 'Собери монеты по углам, потом к выходу',
+        hint: 'Вверх 2, взять, вправо 3, взять, вниз 2',
     },
 
     // 2.4: монеты за стенами
     {
         id: 9,
         name: 'За стенами',
-        type: 'collect',
+        chapter: 'collect',
+        objective: 'collect-all',
         grid: [
-            ['empty', 'empty', 'coin', 'wall', 'coin'],
-            ['wall', 'empty', 'wall', 'wall', 'empty'],
-            ['empty', 'empty', 'empty', 'empty', 'exit'],
+            ['empty', 'coin', 'empty', 'empty'],
+            ['wall', 'wall', 'wall', 'empty'],
+            ['exit', 'empty', 'coin', 'empty'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, allCoinsCollected: true, maxCommands: 14 },
+        goal: { reachExit: true, collectAllCoins: true, parBlocks: 12 },
         allowedCommands: ['move', 'turn', 'pick'],
-        hint: 'Обе монеты за стенами, но проход есть',
+        hint: 'Вправо 3, вниз 2, влево до выхода; собирай монеты',
     },
 
-    // 2.5: лабиринт с монетами
+    // 2.5: сокровищница — 4 монеты
     {
         id: 10,
         name: 'Сокровищница',
-        type: 'collect',
+        chapter: 'collect',
+        objective: 'collect-all',
         grid: [
-            ['coin', 'empty', 'coin', 'empty', 'exit'],
-            ['wall', 'wall', 'wall', 'wall', 'empty'],
-            ['coin', 'empty', 'empty', 'empty', 'coin'],
-            ['empty', 'wall', 'wall', 'wall', 'wall'],
-            ['empty', 'empty', 'empty', 'empty', 'empty'],
+            ['empty', 'coin', 'empty', 'coin'],
+            ['wall', 'wall', 'wall', 'coin'],
+            ['exit', 'empty', 'coin', 'empty'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, allCoinsCollected: true, maxCommands: 20 },
+        goal: { reachExit: true, collectAllCoins: true, parBlocks: 14 },
         allowedCommands: ['move', 'turn', 'pick'],
-        hint: 'Собери все 4 монеты — это долгий путь',
+        hint: 'Вправо 3, вниз 2, влево 3, собирая монеты',
     },
 
-    // ========== ГРУППА 3: CONDITIONS (+ if) ==========
+    // ========== ГЛАВА 3: CONDITIONS (+ if) ==========
 
-    // 3.1: простая стена впереди
+    // 3.1: стена сразу впереди
     {
         id: 11,
         name: 'Если стена',
-        type: 'conditions',
+        chapter: 'conditions',
+        objective: 'use-if',
         grid: [
             ['empty', 'wall', 'empty'],
             ['empty', 'empty', 'exit'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, maxCommands: 5 },
+        goal: { reachExit: true, parBlocks: 6, requiredCommands: ['if'] },
         allowedCommands: ['move', 'turn', 'if'],
-        hint: 'Если стена — поверни вниз, потом вправо',
+        hint: 'Если стена — направо, потом вниз и вправо',
     },
 
-    // 3.2: две стены
+    // 3.2: две стены на пути
     {
         id: 12,
         name: 'Две стены',
-        type: 'conditions',
+        chapter: 'conditions',
+        objective: 'use-if',
         grid: [
             ['empty', 'wall', 'empty', 'wall', 'exit'],
             ['empty', 'empty', 'empty', 'empty', 'empty'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, maxCommands: 7 },
+        goal: { reachExit: true, parBlocks: 10, requiredCommands: ['if'] },
         allowedCommands: ['move', 'turn', 'if'],
-        hint: 'Обходи стены, поворачивая вниз и вверх',
+        hint: 'Если стена — вниз, потом вправо до конца, потом вверх',
     },
 
-    // 3.3: коридор с поворотами
+    // 3.3: коридор с поворотом
     {
         id: 13,
         name: 'Коридор',
-        type: 'conditions',
+        chapter: 'conditions',
+        objective: 'use-if',
         grid: [
             ['empty', 'empty', 'empty', 'wall', 'empty'],
             ['wall', 'wall', 'empty', 'wall', 'empty'],
             ['empty', 'empty', 'empty', 'empty', 'exit'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, maxCommands: 9 },
+        goal: { reachExit: true, parBlocks: 9, requiredCommands: ['if'] },
         allowedCommands: ['move', 'turn', 'if'],
-        hint: 'Используй «Если стена» для поворотов',
+        hint: 'Дойди до стены, используй «Если» и спустись',
     },
 
     // 3.4: ветвление
     {
         id: 14,
         name: 'Развилка',
-        type: 'conditions',
+        chapter: 'conditions',
+        objective: 'use-if',
         grid: [
             ['empty', 'empty', 'wall', 'empty', 'empty'],
             ['wall', 'empty', 'wall', 'empty', 'wall'],
             ['empty', 'empty', 'empty', 'empty', 'exit'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, maxCommands: 11 },
+        goal: { reachExit: true, parBlocks: 9, requiredCommands: ['if'] },
         allowedCommands: ['move', 'turn', 'if'],
-        hint: 'Найди путь через центр',
+        hint: 'Перед стеной поверни вниз, потом иди вправо',
     },
 
     // 3.5: сложный лабиринт
     {
         id: 15,
         name: 'Лабиринт условий',
-        type: 'conditions',
+        chapter: 'conditions',
+        objective: 'use-if',
         grid: [
             ['empty', 'wall', 'empty', 'wall', 'empty'],
             ['empty', 'wall', 'empty', 'wall', 'empty'],
@@ -250,131 +265,140 @@ export const LEVELS: ILevel[] = [
             ['wall', 'wall', 'wall', 'wall', 'exit'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, maxCommands: 14 },
+        goal: { reachExit: true, parBlocks: 11, requiredCommands: ['if'] },
         allowedCommands: ['move', 'turn', 'if'],
-        hint: 'Спустись вниз, потом вправо',
+        hint: 'Если стена — вниз, потом вправо до конца, потом вниз',
     },
 
-    // ========== ГРУППА 4: LOOPS (+ repeat) ==========
+    // ========== ГЛАВА 4: LOOPS (+ repeat) ==========
 
     // 4.1: повтор шагов
     {
         id: 16,
         name: 'Повтори 3 раза',
-        type: 'loops',
+        chapter: 'loops',
+        objective: 'use-repeat',
         grid: [
             ['empty', 'empty', 'empty', 'exit'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, maxCommands: 2 },
+        goal: { reachExit: true, parBlocks: 2, requiredCommands: ['repeat'] },
         allowedCommands: ['move', 'turn', 'repeat'],
         hint: 'Повтори «Вперёд» 3 раза — это 2 блока вместо 3',
     },
 
-    // 4.2: повтор с поворотом
+    // 4.2: П-образный обход стены
     {
         id: 17,
         name: 'Квадрат',
-        type: 'loops',
+        chapter: 'loops',
+        objective: 'use-repeat',
         grid: [
-            ['empty', 'empty', 'empty'],
-            ['empty', 'wall', 'empty'],
-            ['empty', 'empty', 'exit'],
+            ['empty', 'empty', 'empty', 'empty'],
+            ['wall', 'wall', 'wall', 'empty'],
+            ['wall', 'wall', 'wall', 'empty'],
+            ['exit', 'empty', 'empty', 'empty'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, maxCommands: 4 },
+        goal: { reachExit: true, parBlocks: 5, requiredCommands: ['repeat'] },
         allowedCommands: ['move', 'turn', 'repeat'],
-        hint: 'Повтори «Вперёд + Направо» 2 раза, потом вниз',
+        hint: 'Повтори 3 раза: вперёд 3, направо',
     },
 
     // 4.3: длинный коридор
     {
         id: 18,
-        name: 'Коридор',
-        type: 'loops',
+        name: 'Прямая',
+        chapter: 'loops',
+        objective: 'use-repeat',
         grid: [
             ['empty', 'empty', 'empty', 'empty', 'empty', 'exit'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, maxCommands: 2 },
+        goal: { reachExit: true, parBlocks: 2, requiredCommands: ['repeat'] },
         allowedCommands: ['move', 'turn', 'repeat'],
         hint: 'Повтори «Вперёд» 5 раз',
     },
 
-    // 4.4: змейка с циклом
+    // 4.4: ступени с циклом
     {
         id: 19,
-        name: 'Змейка',
-        type: 'loops',
+        name: 'Ступени',
+        chapter: 'loops',
+        objective: 'use-repeat',
+        grid: [
+            ['empty', 'empty', 'empty', 'empty', 'wall', 'wall', 'wall'],
+            ['wall', 'wall', 'wall', 'empty', 'wall', 'wall', 'wall'],
+            ['wall', 'wall', 'wall', 'empty', 'empty', 'empty', 'empty'],
+            ['wall', 'wall', 'wall', 'wall', 'wall', 'wall', 'empty'],
+            ['wall', 'wall', 'wall', 'wall', 'wall', 'wall', 'exit'],
+        ],
+        start: { x: 0, y: 0, direction: 'right', coins: 0 },
+        goal: { reachExit: true, parBlocks: 8, requiredCommands: ['repeat'] },
+        allowedCommands: ['move', 'turn', 'repeat'],
+        hint: 'Повтори 2 раза: вперёд 3, направо, вперёд 2, налево',
+    },
+
+    // 4.5: вложенные циклы
+    {
+        id: 20,
+        name: 'Двойной цикл',
+        chapter: 'loops',
+        objective: 'use-repeat',
         grid: [
             ['empty', 'empty', 'empty', 'empty'],
-            ['wall', 'wall', 'wall', 'empty'],
             ['empty', 'empty', 'empty', 'empty'],
-            ['empty', 'wall', 'wall', 'wall'],
+            ['empty', 'empty', 'empty', 'empty'],
             ['empty', 'empty', 'empty', 'exit'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, maxCommands: 10 },
+        goal: { reachExit: true, parBlocks: 4, requiredCommands: ['repeat'] },
         allowedCommands: ['move', 'turn', 'repeat'],
-        hint: 'Повторяй «Вперёд×3, вниз, Направо×2, вниз»',
+        hint: 'Вложи цикл в цикл: 2 раза [3 «Вперёд» и направо]',
     },
 
-    // 4.5: лабиринт с циклами
-    {
-        id: 20,
-        name: 'Циклический лабиринт',
-        type: 'loops',
-        grid: [
-            ['empty', 'empty', 'empty', 'wall', 'empty'],
-            ['wall', 'wall', 'empty', 'wall', 'empty'],
-            ['empty', 'empty', 'empty', 'empty', 'empty'],
-            ['empty', 'wall', 'wall', 'wall', 'exit'],
-        ],
-        start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, maxCommands: 12 },
-        allowedCommands: ['move', 'turn', 'repeat'],
-        hint: 'Используй циклы для длинных участков',
-    },
+    // ========== ГЛАВА 5: ФИНАЛЬНЫЙ ЭКЗАМЕН (все команды) ==========
 
-    // ========== ГРУППА 5: ФИНАЛЬНЫЙ ЭКЗАМЕН (все команды) ==========
-
-    // 5.1: комбинация поворотов и монет
+    // 5.1: монета + обход стен
     {
         id: 21,
         name: 'Экзамен 1',
-        type: 'linear',
+        chapter: 'exam',
+        objective: 'mixed',
         grid: [
             ['empty', 'coin', 'empty', 'wall', 'exit'],
             ['wall', 'wall', 'empty', 'wall', 'empty'],
             ['empty', 'empty', 'empty', 'empty', 'empty'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, allCoinsCollected: true, maxCommands: 12 },
+        goal: { reachExit: true, collectAllCoins: true, parBlocks: 12 },
         allowedCommands: ['move', 'turn', 'pick', 'repeat', 'if'],
         hint: 'Собери монету и дойди до выхода',
     },
 
-    // 5.2: несколько монет + условия
+    // 5.2: две монеты за стеной
     {
         id: 22,
         name: 'Экзамен 2',
-        type: 'linear',
+        chapter: 'exam',
+        objective: 'mixed',
         grid: [
-            ['coin', 'empty', 'wall', 'coin', 'exit'],
-            ['empty', 'wall', 'wall', 'wall', 'empty'],
+            ['empty', 'coin', 'wall', 'exit', 'coin'],
+            ['empty', 'empty', 'wall', 'wall', 'empty'],
             ['empty', 'empty', 'empty', 'empty', 'empty'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, allCoinsCollected: true, maxCommands: 15 },
+        goal: { reachExit: true, collectAllCoins: true, parBlocks: 15 },
         allowedCommands: ['move', 'turn', 'pick', 'repeat', 'if'],
-        hint: 'Две монеты по краям',
+        hint: 'Две монеты: одна на пути, вторая за стеной',
     },
 
-    // 5.3: циклы + монеты
+    // 5.3: длинная змейка + 2 монеты
     {
         id: 23,
         name: 'Экзамен 3',
-        type: 'linear',
+        chapter: 'exam',
+        objective: 'mixed',
         grid: [
             ['empty', 'empty', 'empty', 'empty', 'coin'],
             ['wall', 'wall', 'wall', 'empty', 'empty'],
@@ -383,44 +407,49 @@ export const LEVELS: ILevel[] = [
             ['empty', 'empty', 'empty', 'empty', 'exit'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, allCoinsCollected: true, maxCommands: 20 },
+        goal: { reachExit: true, collectAllCoins: true, parBlocks: 16 },
         allowedCommands: ['move', 'turn', 'pick', 'repeat', 'if'],
-        hint: 'Собери монеты, используй циклы',
+        hint: 'Собери монеты и используй циклы для длинных участков',
     },
 
-    // 5.4: сложный лабиринт
+    // 5.4: лабиринт с обходом
     {
         id: 24,
         name: 'Экзамен 4',
-        type: 'linear',
+        chapter: 'exam',
+        objective: 'mixed',
         grid: [
             ['empty', 'wall', 'empty', 'empty', 'coin'],
             ['empty', 'wall', 'empty', 'wall', 'empty'],
             ['empty', 'empty', 'empty', 'wall', 'empty'],
             ['wall', 'wall', 'wall', 'wall', 'empty'],
-            ['coin', 'empty', 'empty', 'empty', 'exit'],
+            ['exit', 'empty', 'empty', 'empty', 'coin'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, allCoinsCollected: true, maxCommands: 22 },
+        goal: { reachExit: true, collectAllCoins: true, parBlocks: 20 },
         allowedCommands: ['move', 'turn', 'pick', 'repeat', 'if'],
         hint: 'Долгий путь с двумя монетами',
     },
 
-    // 5.5: финальный вызов
+    // 5.5: финальный вызов — if + repeat + монеты
     {
         id: 25,
         name: 'Финальный вызов',
-        type: 'linear',
+        chapter: 'exam',
+        objective: 'mixed',
         grid: [
-            ['coin', 'empty', 'wall', 'empty', 'coin', 'exit'],
-            ['wall', 'wall', 'wall', 'wall', 'wall', 'empty'],
-            ['empty', 'empty', 'empty', 'empty', 'empty', 'empty'],
-            ['empty', 'wall', 'wall', 'wall', 'wall', 'wall'],
-            ['empty', 'empty', 'empty', 'empty', 'empty', 'empty'],
+            ['empty', 'wall', 'empty', 'empty', 'exit'],
+            ['empty', 'wall', 'empty', 'wall', 'empty'],
+            ['coin', 'empty', 'coin', 'empty', 'coin'],
         ],
         start: { x: 0, y: 0, direction: 'right', coins: 0 },
-        goal: { robotAtExit: true, allCoinsCollected: true, maxCommands: 25 },
+        goal: {
+            reachExit: true,
+            collectAllCoins: true,
+            parBlocks: 13,
+            requiredCommands: ['if', 'repeat'],
+        },
         allowedCommands: ['move', 'turn', 'pick', 'repeat', 'if'],
-        hint: 'Собери всё и дойди до выхода — это финал',
+        hint: 'Используй «Если» и циклы: собери все монеты и дойди до выхода',
     },
 ];

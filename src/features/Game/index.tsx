@@ -1,26 +1,51 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
     DndContext,
-    type DragEndEvent,
     PointerSensor,
+    pointerWithin,
     useSensor,
     useSensors,
+    type DragEndEvent,
 } from '@dnd-kit/core';
 
-import type { CellType, Command, IRobotState } from '../../interfaces/Level';
+import type {
+    AllowedCommand,
+    Command,
+    ExecutionError,
+    GoalFailure,
+    IExecutionStep,
+    ILevel,
+    IRobotState,
+} from '../../interfaces/Level';
 
 import { LEVELS } from '../../data/Levels';
 
-import { execute, checkGoal } from '../../services/interpreter';
+import { checkGoal, execute } from '../../services/interpreter';
+import {
+    appendToZone,
+    collectCommandTypes,
+    countBlocks,
+    insertBeforeCommand,
+    removeCommandById,
+    setRepeatTimes,
+    validateProgram,
+    type ProgramIssue,
+} from '../../services/program';
 
-import { useProgressStoreActions } from '../../store/Progress/useProgressStore';
+import { useProgressStore, useProgressStoreActions } from '../../store/Progress/useProgressStore';
 
-import { Board } from '../../components/Board/indes';
+import { Board } from '../../components/Board';
 import { ProgramPanel } from '../../components/ProgramPanel';
 import { CommandPalette } from '../../components/CommandPalette';
 
 import './styles.scss';
+
+type RunResult =
+    | { status: 'win'; stars: number; coinsEarned: number }
+    | { status: 'fail'; reason: string };
+
+type Speed = 1 | 2 | 4;
 
 // Уникальный id для команды
 let cmdCounter = 0;
@@ -29,9 +54,104 @@ function nextId() {
     return `cmd-${cmdCounter}`;
 }
 
+// Создание команды по типу блока из палитры
+function createCommand(commandType: string): Command | null {
+    switch (commandType) {
+        case 'move': return { type: 'move', id: nextId() };
+        case 'turn-left': return { type: 'turn', direction: 'left', id: nextId() };
+        case 'turn-right': return { type: 'turn', direction: 'right', id: nextId() };
+        case 'pick': return { type: 'pick', id: nextId() };
+        case 'repeat': return { type: 'repeat', times: 2, body: [], id: nextId() };
+        case 'if': return { type: 'if', condition: 'wallAhead', then: [], id: nextId() };
+        default: return null;
+    }
+}
+
+const RU_DIRECTIONS: Record<string, string> = {
+    up: 'вверх',
+    right: 'вправо',
+    down: 'вниз',
+    left: 'влево',
+};
+
+const RU_COMMANDS: Record<AllowedCommand, string> = {
+    move: 'Вперёд',
+    turn: 'Поворот',
+    pick: 'Взять',
+    repeat: 'Повторить',
+    if: 'Если',
+};
+
+function countCoinsOnLevel(level: ILevel): number {
+    let count = 0;
+    for (const row of level.grid) {
+        for (const cell of row) {
+            if (cell === 'coin') count += 1;
+        }
+    }
+    return count;
+}
+
+// Текст лога по событию (null — лог не меняется)
+function stepToLog(step: IExecutionStep): string | null {
+    const note = step.note;
+    if (!note) return null;
+    switch (note.kind) {
+        case 'move':
+            return `Шаг вперёд → (${note.to.x}, ${note.to.y})`;
+        case 'blocked':
+            return 'Стена! Робот не может пройти';
+        case 'turn':
+            return `Поворот → ${RU_DIRECTIONS[note.to] ?? note.to}`;
+        case 'pick':
+            return note.collected
+                ? `Монета собрана! Всего: ${step.state.coins}`
+                : 'Здесь нет монеты';
+        case 'repeat-iteration':
+            return `🔁 Проход ${note.index} из ${note.total}`;
+        case 'if-check':
+            return note.result ? '❓ Стена впереди — да' : '❓ Стена впереди — нет';
+        case 'exit':
+            return null;
+        case 'limit':
+            return 'Слишком много шагов — выполнение остановлено';
+    }
+}
+
+function formatIssues(issues: ProgramIssue[]): string {
+    const first = issues[0];
+    switch (first.code) {
+        case 'empty':
+            return 'Программа пуста — перетащи блоки';
+        case 'disallowed':
+            return `Команда «${RU_COMMANDS[first.command]}» не разрешена на этом уровне`;
+        case 'empty-body':
+            return first.blockType === 'repeat'
+                ? 'Заполни тело блока «Повторить»'
+                : 'Заполни тело блока «Если»';
+        case 'too-deep':
+            return 'Слишком глубокая вложенность блоков';
+        case 'too-many-blocks':
+            return 'Слишком много блоков в программе';
+    }
+}
+
+function formatFailures(failures: GoalFailure[], state: IRobotState, level: ILevel): string {
+    const parts: string[] = [];
+    if (failures.includes('exit')) parts.push('робот не дошёл до выхода');
+    if (failures.includes('coins')) {
+        parts.push(`собрано монет: ${state.coins} из ${countCoinsOnLevel(level)}`);
+    }
+    if (failures.includes('required')) {
+        const required = level.goal.requiredCommands ?? [];
+        parts.push(`нужна команда: ${required.map((c) => RU_COMMANDS[c]).join(', ')}`);
+    }
+    return parts.join('. ');
+}
+
 /*
-Экран игры: поле, робот, панель программы.
-Drag&drop команд, запуск интерпретатора, проверка цели.
+Экран игры: поле, робот, редактор программы, отладчик.
+Запуск → трассировка шагов → плейбек с паузой/шагом/скоростью → проверка цели.
 */
 export function Game() {
     const navigate = useNavigate();
@@ -40,25 +160,231 @@ export function Game() {
     const level = LEVELS.find((l) => l.id === levelId);
 
     const { completeLevel, addCoins } = useProgressStoreActions();
+    // Статус уровня в прогрессе: прямой URL не должен открывать заблокированные уровни
+    const levelStatus = useProgressStore((s) => s.levels.find((l) => l.id === levelId)?.status);
 
-    // Программа игрока (список команд)
+    // Программа игрока
     const [program, setProgram] = useState<Command[]>([]);
-    // Текущее состояние робота (для отрисовки)
-    const [robotState, setRobotState] = useState<IRobotState | null>(null);
-    const [currentGrid, setCurrentGrid] = useState<CellType[][] | null>(null);
-    // Активный блок (подсветка)
-    const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
-    // Лог выполнения
-    const [log, setLog] = useState('');
-    // Флаг: программа выполняется
-    const [isRunning, setIsRunning] = useState(false);
-    // Результат: победа/поражение
-    const [result, setResult] = useState<'win' | 'fail' | null>(null);
+    // Трассировка текущего запуска
+    const [runSteps, setRunSteps] = useState<IExecutionStep[] | null>(null);
+    const [stepIndex, setStepIndex] = useState(-1);
+    const [isPlaying, setIsPlaying] = useState(false);
+    const [speed, setSpeed] = useState<Speed>(1);
+    // Снимок параметров запуска: изменение программы не влияет на текущий прогон
+    const [usedCommands, setUsedCommands] = useState<AllowedCommand[]>([]);
+    const [runBlocks, setRunBlocks] = useState(0);
+    const [result, setResult] = useState<RunResult | null>(null);
+    const [runError, setRunError] = useState<string | null>(null);
+    const finishedRef = useRef(false);
+    // После drag&drop подавляем клик по блоку палитры (click срабатывает после pointerup)
+    const suppressClickRef = useRef(false);
 
-    // DnD-сенсор (мышь + тач)
-    const sensors = useSensors(useSensor(PointerSensor, {
-        activationConstraint: { distance: 5 },
-    }));
+    const sensors = useSensors(
+        useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    );
+
+    // Производные значения для отрисовки
+    const currentStep = runSteps !== null && stepIndex >= 0 ? runSteps[stepIndex] : null;
+    const robotState: IRobotState = currentStep?.state
+        ?? level?.start
+        ?? { x: 0, y: 0, direction: 'right', coins: 0 };
+    const currentGrid = currentStep?.grid ?? level?.grid ?? [];
+    const activePath = currentStep?.path ?? [];
+
+    const blockCount = countBlocks(program);
+    const usedTypes = collectCommandTypes(program);
+    const par = level?.goal.parBlocks ?? 0;
+    const tolerance = par + Math.max(2, Math.ceil(par * 0.25));
+    const totalCoins = level ? countCoinsOnLevel(level) : 0;
+    const required = level?.goal.requiredCommands ?? [];
+    const isRunning = runSteps !== null && result === null;
+
+    // Лог: последний шаг с текстом (exit-события текст не меняют)
+    const log = useMemo(() => {
+        if (!runSteps || stepIndex < 0) return '';
+        for (let i = stepIndex; i >= 0; i--) {
+            const text = stepToLog(runSteps[i]);
+            if (text) return text;
+        }
+        return '';
+    }, [runSteps, stepIndex]);
+
+    // Финал прогона: проверка цели, звёзды, монеты
+    const finishRun = (finalState: IRobotState, error?: ExecutionError) => {
+        if (!level || finishedRef.current) return;
+        finishedRef.current = true;
+
+        if (error) {
+            setResult({
+                status: 'fail',
+                reason: error === 'wall'
+                    ? 'Робот врезался в стену'
+                    : 'Слишком много шагов выполнения',
+            });
+            return;
+        }
+
+        const goal = checkGoal(level, finalState, {
+            blockCount: runBlocks,
+            usedCommands,
+        });
+
+        if (!goal.success) {
+            setResult({
+                status: 'fail',
+                reason: formatFailures(goal.failures, finalState, level),
+            });
+            return;
+        }
+
+        const completion = completeLevel(level.id, goal.stars);
+        const coinsEarned = completion.isFirst
+            ? goal.stars * 10
+            : completion.improved
+                ? (goal.stars - completion.previousStars) * 5
+                : 0;
+        if (coinsEarned > 0) addCoins(coinsEarned);
+
+        setResult({ status: 'win', stars: goal.stars, coinsEarned });
+    };
+
+    // Применить следующий шаг трассировки: остановка на ошибке и на последнем шаге
+    const applyNext = (next: number) => {
+        if (!runSteps) return;
+        const step = runSteps[next];
+        if (step.event === 'error') {
+            setIsPlaying(false);
+            finishRun(step.state, step.error);
+        } else if (next === runSteps.length - 1) {
+            setIsPlaying(false);
+            finishRun(step.state);
+        }
+        setStepIndex(next);
+    };
+
+    // Плейбек: тикер проигрывает следующий шаг через задержку, зависящую от скорости
+    useEffect(() => {
+        if (!isPlaying || !runSteps) return;
+        if (stepIndex >= runSteps.length - 1) return;
+
+        const delay = 520 / speed;
+        const timer = window.setTimeout(() => {
+            applyNext(stepIndex + 1);
+        }, delay);
+
+        return () => window.clearTimeout(timer);
+    });
+
+    const handleRun = () => {
+        if (!level || isPlaying) return;
+
+        const validation = validateProgram(program, level.allowedCommands);
+        if (!validation.ok) {
+            setRunError(formatIssues(validation.issues));
+            return;
+        }
+
+        setRunError(null);
+        finishedRef.current = false;
+
+        const { steps, usedCommands: used } = execute(program, level);
+        setUsedCommands(used);
+        setRunBlocks(countBlocks(program));
+        setRunSteps(steps);
+        setResult(null);
+        setStepIndex(-1);
+
+        if (steps.length === 0) {
+            // Пустая трассировка: цель проверяется сразу
+            finishRun(level.start);
+            return;
+        }
+
+        setIsPlaying(true);
+    };
+
+    const handleStop = () => {
+        setIsPlaying(false);
+        setRunSteps(null);
+        setStepIndex(-1);
+        setResult(null);
+        setUsedCommands([]);
+        setRunError(null);
+        finishedRef.current = false;
+    };
+
+    const handleReset = () => {
+        handleStop();
+        setProgram([]);
+    };
+
+    const handleStep = () => {
+        if (!runSteps || result || isPlaying) return;
+        if (stepIndex >= runSteps.length - 1) return;
+        applyNext(stepIndex + 1);
+    };
+
+    const handleRemove = (cmdId: string) => {
+        setProgram((prev) => removeCommandById(prev, cmdId));
+    };
+
+    const handleTimesChange = (cmdId: string, times: number) => {
+        setProgram((prev) => setRepeatTimes(prev, cmdId, times));
+    };
+
+    // Клик по блоку палитры — альтернатива drag&drop: добавить в конец программы
+    const handleAdd = (commandType: string) => {
+        if (!level || isRunning || suppressClickRef.current) return;
+        const newCmd = createCommand(commandType);
+        if (!newCmd) return;
+        setProgram((prev) => appendToZone(prev, 'root', newCmd));
+    };
+
+    const handleDragEnd = (event: DragEndEvent) => {
+        if (!level || isRunning) return;
+
+        const { active, over } = event;
+        if (!over) return;
+
+        const commandType = active.data.current?.commandType as string | undefined;
+        if (!commandType) return;
+        const newCmd = createCommand(commandType);
+        if (!newCmd) return;
+
+        // Жест был drag'ом — клик по палитре после него подавляем
+        suppressClickRef.current = true;
+        window.setTimeout(() => {
+            suppressClickRef.current = false;
+        }, 0);
+
+        const overId = String(over.id);
+        setProgram((prev) => {
+            // Бросок на блок — вставка перед ним
+            if (overId.startsWith('item-')) {
+                return insertBeforeCommand(prev, overId.slice('item-'.length), newCmd);
+            }
+            // Бросок в тело repeat
+            if (overId.startsWith('body-')) {
+                return appendToZone(prev, { kind: 'repeat-body', id: overId.slice('body-'.length) }, newCmd);
+            }
+            // Бросок в тело if
+            if (overId.startsWith('then-')) {
+                return appendToZone(prev, { kind: 'if-then', id: overId.slice('then-'.length) }, newCmd);
+            }
+            // Бросок в корень программы
+            if (overId === 'program-root') {
+                return appendToZone(prev, 'root', newCmd);
+            }
+            return prev;
+        });
+    };
+
+    const handleNextLevel = () => {
+        if (!level) return;
+        const index = LEVELS.findIndex((l) => l.id === level.id);
+        const nextLevel = LEVELS[index + 1];
+        navigate(nextLevel ? `/game/${nextLevel.id}` : '/map');
+    };
 
     if (!level) {
         return (
@@ -69,107 +395,21 @@ export function Game() {
         );
     }
 
-    // Стартовое состояние робота
-    const initialRobot: IRobotState = robotState ?? level.start;
-
-    // Drag&drop: блок из палитры → в программу
-    const handleDragEnd = (event: DragEndEvent) => {
-        const { active, over } = event;
-        if (!over || over.id !== 'program-drop') return;
-
-        const commandType = active.data.current?.commandType as string | undefined;
-        if (!commandType) return;
-
-        // Создаём команду
-        let newCmd: Command;
-        switch (commandType) {
-            case 'move':
-                newCmd = { type: 'move', id: nextId() };
-                break;
-            case 'turn-left':
-                newCmd = { type: 'turn', direction: 'left', id: nextId() };
-                break;
-            case 'turn-right':
-                newCmd = { type: 'turn', direction: 'right', id: nextId() };
-                break;
-            case 'pick':
-                newCmd = { type: 'pick', id: nextId() };
-                break;
-            case 'repeat':
-                newCmd = { type: 'repeat', times: 2, body: [], id: nextId() };
-                break;
-            case 'if':
-                newCmd = { type: 'if', condition: 'wallAhead', then: [], id: nextId() };
-                break;
-            default:
-                return;
-        }
-
-        setProgram((prev) => [...prev, newCmd]);
-    };
-
-    // Удалить команду из программы
-    const removeCommand = (cmdId: string) => {
-        setProgram((prev) => prev.filter((c) => c.id !== cmdId));
-    };
-
-    // Запуск программы
-    const handleRun = async () => {
-        if (isRunning || program.length === 0) return;
-        setCurrentGrid(null);
-        setIsRunning(true);
-        setResult(null);
-        setLog('');
-
-
-        const steps = execute(program, level);
-
-        // Проигрываем шаги с задержкой
-        for (let i = 0; i < steps.length; i++) {
-            const step = steps[i];
-            setRobotState(step.state);
-            setCurrentGrid(step.grid);
-            setActiveBlockId(step.activeBlockId);
-            setLog(step.log);
-
-            if (step.error) {
-                setResult('fail');
-                setIsRunning(false);
-                return;
-            }
-
-            await new Promise((r) => setTimeout(r, 500));
-        }
-
-        // Проверяем цель
-        const finalState = steps[steps.length - 1]?.state ?? level.start;
-        const { success, stars } = checkGoal(level, finalState, program.length);
-
-        if (success) {
-            setResult('win');
-            completeLevel(level.id, stars);
-            addCoins(stars * 10);
-        } else {
-            setResult('fail');
-        }
-
-        setIsRunning(false);
-        setActiveBlockId(null);
-    };
-
-    // Сброс
-    const handleReset = () => {
-        setProgram([]);
-        setCurrentGrid(null);
-        setRobotState(null);
-        setActiveBlockId(null);
-        setLog('');
-        setResult(null);
-        setIsRunning(false);
-    };
+    if (levelStatus === 'locked') {
+        return (
+            <div className="game game--error">
+                <p>🔒 Уровень ещё заблокирован</p>
+                <button onClick={() => navigate('/map')}>← К карте</button>
+            </div>
+        );
+    }
 
     return (
-        <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+        <DndContext
+            sensors={sensors}
+            collisionDetection={pointerWithin}
+            onDragEnd={handleDragEnd}
+        >
             <div className="game">
                 <header className="game__header">
                     <button className="game__back" onClick={() => navigate('/map')}>
@@ -182,37 +422,171 @@ export function Game() {
                 <div className="game__content">
                     <div className="game__left">
                         <Board
-                            grid={currentGrid ?? level.grid}
-                            robot={initialRobot}
-                            activeBlockId={activeBlockId}
+                            grid={currentGrid}
+                            robot={robotState}
+                            isRunning={isPlaying}
                         />
                         {log && <div className="game__log">{log}</div>}
                     </div>
 
                     <div className="game__right">
+                        <section className="game__goal">
+                            <h2 className="game__goal-title">Задание</h2>
+                            <div className="game__goal-item">
+                                🚪 Дойти до выхода
+                                {level.goal.collectAllCoins && (
+                                    ` + собрать монеты (${totalCoins})`
+                                )}
+                            </div>
+                            {required.length > 0 && (
+                                <div className="game__goal-item">
+                                    Нужно использовать:{' '}
+                                    {required.map((cmd) => (
+                                        <span
+                                            key={cmd}
+                                            className={`game__goal-cmd ${usedTypes.includes(cmd) ? 'game__goal-cmd--done' : ''}`}
+                                        >
+                                            {usedTypes.includes(cmd) ? '✓ ' : ''}{RU_COMMANDS[cmd]}
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
+                            <div className="game__goal-item">
+                                Блоков: <strong>{blockCount}</strong>
+                                <span className="game__goal-par">
+                                    {' '}· 3★ ≤ {par} · 2★ ≤ {tolerance}
+                                </span>
+                            </div>
+                            {level.hint && (
+                                <div className="game__goal-hint">💡 {level.hint}</div>
+                            )}
+                        </section>
+
                         <ProgramPanel
                             program={program}
-                            activeBlockId={activeBlockId}
+                            activePath={activePath}
                             isRunning={isRunning}
-                            onRemove={removeCommand}
+                            onRemove={handleRemove}
+                            onTimesChange={handleTimesChange}
                         />
-                        <CommandPalette allowed={level.allowedCommands} />
+                        <CommandPalette allowed={level.allowedCommands} onAdd={handleAdd} />
+
+                        {runSteps !== null && (
+                            <div className="game__speed">
+                                Скорость:{' '}
+                                {([1, 2, 4] as Speed[]).map((s) => (
+                                    <button
+                                        key={s}
+                                        className={`game__speed-btn ${speed === s ? 'game__speed-btn--active' : ''}`}
+                                        onClick={() => setSpeed(s)}
+                                    >
+                                        {s}×
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+
                         <div className="game__actions">
+                            {(!runSteps || result) && (
+                                <button
+                                    className="game__run"
+                                    onClick={handleRun}
+                                    disabled={isPlaying}
+                                >
+                                    ▶ Запустить
+                                </button>
+                            )}
+                            {runSteps && !result && (
+                                <>
+                                    <button
+                                        className="game__run"
+                                        onClick={() => setIsPlaying((p) => !p)}
+                                    >
+                                        {isPlaying ? '⏸ Пауза' : '▶ Дальше'}
+                                    </button>
+                                    <button
+                                        className="game__step"
+                                        onClick={handleStep}
+                                        disabled={isPlaying || stepIndex >= runSteps.length - 1}
+                                    >
+                                        ⏭ Шаг
+                                    </button>
+                                    <button className="game__reset" onClick={handleStop}>
+                                        ⏹ Стоп
+                                    </button>
+                                </>
+                            )}
                             <button
-                                className="game__run"
-                                onClick={handleRun}
-                                disabled={isRunning || program.length === 0 || result !== null}
+                                className="game__reset"
+                                onClick={handleReset}
+                                disabled={isPlaying}
                             >
-                                ▶ Запустить
-                            </button>
-                            <button className="game__reset" onClick={handleReset} disabled={isRunning}>
                                 ↺ Сброс
                             </button>
                         </div>
-                        {result === 'win' && <div className="game__result game__result--win">Победа! ⭐</div>}
-                        {result === 'fail' && <div className="game__result game__result--fail">Не получилось</div>}
+
+                        {runError && (
+                            <div className="game__run-error">{runError}</div>
+                        )}
                     </div>
                 </div>
+
+                {result && (
+                    <div className="game__overlay">
+                        <div className="game__dialog">
+                            {result.status === 'win' ? (
+                                <>
+                                    <div className="game__dialog-title">🎉 Победа!</div>
+                                    <div className="game__dialog-stars">
+                                        {[1, 2, 3].map((star) => (
+                                            <span
+                                                key={star}
+                                                className={`game__dialog-star ${star <= result.stars ? 'game__dialog-star--filled' : ''}`}
+                                            >
+                                                ★
+                                            </span>
+                                        ))}
+                                    </div>
+                                    <div className="game__dialog-text">
+                                        {result.coinsEarned > 0
+                                            ? `+${result.coinsEarned} 🪙`
+                                            : 'Монеты за этот уровень уже получены'}
+                                        <div className="game__dialog-blocks">
+                                            Блоков: {runBlocks} / {level.goal.parBlocks}
+                                        </div>
+                                    </div>
+                                    <div className="game__dialog-actions">
+                                        <button
+                                            className="game__dialog-btn"
+                                            onClick={handleStop}
+                                        >
+                                            Ещё раз
+                                        </button>
+                                        <button
+                                            className="game__dialog-btn game__dialog-btn--primary"
+                                            onClick={handleNextLevel}
+                                        >
+                                            Следующий уровень →
+                                        </button>
+                                    </div>
+                                </>
+                            ) : (
+                                <>
+                                    <div className="game__dialog-title">😕 Не получилось</div>
+                                    <div className="game__dialog-text">{result.reason}</div>
+                                    <div className="game__dialog-actions">
+                                        <button
+                                            className="game__dialog-btn"
+                                            onClick={() => setResult(null)}
+                                        >
+                                            Понятно
+                                        </button>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    </div>
+                )}
             </div>
         </DndContext>
     );

@@ -20,11 +20,19 @@
         border: 2px dashed $border-color;
         border-radius: $radius-md;
         background: $bg-page;
-        transition: border-color 0.2s;
+        transition: border-color 0.2s, background 0.2s;
+
+        // Вложенное тело repeat/if
+        &--nested {
+            min-height: 48px;
+            border-style: solid;
+            border-color: rgba($accent-secondary, 0.4);
+            background: rgba($accent-secondary, 0.04);
+        }
 
         &--over {
             border-color: $accent-primary;
-            background: rgba($accent-primary, 0.05);
+            background: rgba($accent-primary, 0.08);
         }
     }
 
@@ -35,6 +43,12 @@
         font-size: $font-size-sm;
     }
 
+    &__node {
+        display: flex;
+        flex-direction: column;
+        gap: $space-xs;
+    }
+
     &__item {
         display: flex;
         align-items: center;
@@ -43,12 +57,17 @@
         background: $bg-panel;
         border-radius: $radius-sm;
         border: 2px solid $border-color;
-        transition: all 0.2s;
+        transition: border-color 0.2s, background 0.2s;
 
         &--active {
             border-color: $accent-primary;
             background: rgba($accent-primary, 0.1);
-            transform: translateX(4px);
+        }
+
+        // Курсор над блоком: сюда встанет новый блок
+        &--insert {
+            border-color: $accent-secondary;
+            border-style: dashed;
         }
     }
 
@@ -63,6 +82,7 @@
         font-size: 11px;
         font-weight: 700;
         color: $text-muted;
+        flex-shrink: 0;
     }
 
     &__label {
@@ -70,6 +90,40 @@
         font-size: $font-size-sm;
         font-weight: 600;
         color: $text-main;
+    }
+
+    &__times {
+        margin-left: $space-xs;
+        color: $accent-secondary;
+        font-weight: 700;
+    }
+
+    &__stepper {
+        display: flex;
+        gap: $space-xs;
+    }
+
+    &__step-btn {
+        width: 24px;
+        height: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: $bg-input;
+        border-radius: $radius-sm;
+        font-size: 14px;
+        font-weight: 700;
+        color: $text-main;
+
+        &:hover:not(:disabled) {
+            background: $accent-mint;
+            color: $text-light;
+        }
+
+        &:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
     }
 
     &__remove {

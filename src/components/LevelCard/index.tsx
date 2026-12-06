@@ -1,15 +1,16 @@
 import { useNavigate } from 'react-router-dom';
 
-import type { ILevelProgress } from '../../interfaces/Level';
+import type { Chapter, ILevelProgress } from '../../interfaces/Level';
 
 import './styles.scss';
 
-// Иконки типов уровней
-const TYPE_ICONS: Record<string, string> = {
-    linear: '➡️',
+// Иконки глав
+const CHAPTER_ICONS: Record<Chapter, string> = {
+    basics: '➡️',
     collect: '🪙',
     conditions: '❓',
     loops: '🔁',
+    exam: '🎓',
 };
 
 interface ILevelCardProps {
@@ -40,7 +41,7 @@ export function LevelCard({ level }: ILevelCardProps) {
         >
             <div className="level-card__number">{level.id}</div>
             <div className="level-card__icon">
-                {isLocked ? '🔒' : TYPE_ICONS[level.type]}
+                {isLocked ? '🔒' : CHAPTER_ICONS[level.chapter]}
             </div>
             <div className="level-card__name">{level.name}</div>
 

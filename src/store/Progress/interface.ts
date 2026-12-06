@@ -5,6 +5,13 @@ export type PurchaseResult =
     | { ok: true }
     | { ok: false; reason: 'unknown-item' | 'insufficient-coins' | 'already-owned' };
 
+// Результат отметки уровня пройденным: для начисления монет
+export interface ICompleteResult {
+    isFirst: boolean;
+    improved: boolean;
+    previousStars: number;
+}
+
 export interface IProgressStore {
     levels: ILevelProgress[];
     coins: number;
@@ -16,7 +23,7 @@ export interface IProgressStore {
     inventory: Record<string, number>;
 
     actions: {
-        completeLevel: (id: number, stars: number) => void;
+        completeLevel: (id: number, stars: number) => ICompleteResult;
         addCoins: (amount: number) => void;
         purchase: (itemId: string) => PurchaseResult;
     };
