@@ -33,10 +33,22 @@
         font-size: 20px;
     }
 
+    &__user-info {
+        display: flex;
+        flex-direction: column;
+        line-height: 1.25;
+    }
+
+    &__nickname {
+        font-size: $font-size-md;
+        font-weight: 700;
+        color: $text-main;
+    }
+
     &__email {
         font-size: $font-size-sm;
-        font-weight: 600;
-        color: $text-main;
+        font-weight: 400;
+        color: $text-muted;
     }
 
     &__logout {

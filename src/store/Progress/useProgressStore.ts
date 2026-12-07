@@ -1,127 +1,121 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
 
 import { LEVELS } from '../../data/Levels';
-import { SHOP_ITEMS } from '../../data/ShopItems';
+import { ApiError } from '../../services/api/client';
+import { completeLevelRequest, fetchProgress, purchaseRequest } from '../../services/api/progress';
+import type { IServerProgress } from '../../services/api/progress';
 
-import type { ICompleteResult, IProgressStore } from './interface';
+import type { IProgressStore } from './interface';
 
-/*
-Генерация 25 уровней: 5 глав по 5 уровней.
-Уровень 1 доступен, остальные заблокированы.
-*/
-function createInitialLevels(): IProgressStore['levels'] {
-    return LEVELS.map((level, index) => ({
-        id: level.id,
-        name: level.name,
-        chapter: level.chapter,
-        status: index === 0 ? 'available' : 'locked',
-        stars: 0,
-    }));
+// Старый локальный прогресс больше не используется: источник истины — сервер
+localStorage.removeItem('robot-game-progress');
+
+function createEmptyState() {
+    return {
+        levels: [],
+        coins: 0,
+        coinsEarned: 0,
+        upgrades: {},
+        inventory: {},
+    };
 }
 
 /*
-Zustand-стор прогресса: уровни, монеты, покупки.
-Прогресс сохраняется в localStorage (persist).
+Сервер отдаёт звёзды по пройденным уровням.
+Статус уровня выводим из порядка LEVELS: пройден -> доступен -> заблокирован.
 */
-export const useProgressStore = create<IProgressStore>()(
-    persist(
-        (set, get) => ({
-            levels: createInitialLevels(),
-            coins: 0,
-            coinsEarned: 0,
-            upgrades: {},
-            inventory: {},
+function buildLevels(progress: IServerProgress): IProgressStore['levels'] {
+    const starsById = new Map(progress.levels.map((level) => [level.level_id, level.stars]));
 
-            actions: {
-                // Отметить уровень пройденным, сохранить звёзды и открыть следующий
-                completeLevel: (id, stars): ICompleteResult => {
-                    const { levels } = get();
-                    const index = levels.findIndex((lvl) => lvl.id === id);
-                    const target = levels[index];
-                    if (!target) {
-                        return { isFirst: false, improved: false, previousStars: 0 };
-                    }
+    let previousCompleted = true;
+    return LEVELS.map((level) => {
+        const stars = starsById.get(level.id) ?? 0;
+        const completed = stars > 0;
+        const status = completed
+            ? 'completed' as const
+            : previousCompleted ? 'available' as const : 'locked' as const;
+        previousCompleted = completed;
 
-                    const isFirst = target.status !== 'completed';
-                    const previousStars = target.stars;
-                    const improved = stars > previousStars;
+        return {
+            id: level.id,
+            name: level.name,
+            chapter: level.chapter,
+            status,
+            stars,
+        };
+    });
+}
 
-                    // Следующий уровень по порядку, а не id + 1
-                    const nextLevelId = LEVELS[index + 1]?.id;
+function applyProgress(progress: IServerProgress): Partial<IProgressStore> {
+    return {
+        levels: buildLevels(progress),
+        coins: progress.coins,
+        coinsEarned: progress.coins_earned,
+        upgrades: progress.upgrades,
+        inventory: progress.inventory,
+    };
+}
 
-                    const updatedLevels = levels.map((lvl) => {
-                        if (lvl.id === id) {
-                            return {
-                                ...lvl,
-                                status: 'completed' as const,
-                                stars: Math.max(lvl.stars, stars),
-                            };
-                        }
-                        if (lvl.id === nextLevelId && lvl.status === 'locked') {
-                            return { ...lvl, status: 'available' as const };
-                        }
-                        return lvl;
-                    });
+// Коды ошибок сервера -> причины для UI магазина
+const PURCHASE_REASONS: Record<string, 'unknown-item' | 'insufficient-coins' | 'already-owned'> = {
+    UNKNOWN_ITEM: 'unknown-item',
+    INSUFFICIENT_COINS: 'insufficient-coins',
+    ALREADY_OWNED: 'already-owned',
+};
 
-                    set({ levels: updatedLevels });
-                    return { isFirst, improved, previousStars };
-                },
+/*
+Zustand-стор прогресса: кэш серверных данных.
+Прогресс живёт на сервере — после входа вызывается load(), после выхода reset().
+*/
+export const useProgressStore = create<IProgressStore>()((set, get) => ({
+    ...createEmptyState(),
+    status: 'idle',
+    error: null,
 
-                // Начислить монеты: текущий баланс и накопительный счётчик заработка
-                addCoins: (amount) => {
-                    const { coins, coinsEarned } = get();
-                    set({ coins: coins + amount, coinsEarned: coinsEarned + amount });
-                },
+    load: async () => {
+        // Защита от параллельных загрузок (двойной вызов в StrictMode)
+        if (get().status === 'loading') return;
+        set({ status: 'loading', error: null });
+        try {
+            const progress = await fetchProgress();
+            set({ ...applyProgress(progress), status: 'ready', error: null });
+        } catch (error) {
+            set({
+                status: 'error',
+                error: error instanceof Error ? error.message : 'Не удалось загрузить прогресс',
+            });
+        }
+    },
 
-                // Купить товар: списать монеты и записать улучшение или расходник
-                purchase: (itemId) => {
-                    const shopItem = SHOP_ITEMS.find((item) => item.id === itemId);
-                    if (!shopItem) return { ok: false, reason: 'unknown-item' };
+    reset: () => {
+        set({ ...createEmptyState(), status: 'idle', error: null });
+    },
 
-                    const { coins, upgrades, inventory } = get();
-                    const ownedLevel = upgrades[itemId] ?? 0;
-                    const isConsumable = shopItem.category === 'consumable';
+    completeLevel: async (id, stars, blockCount) => {
+        const response = await completeLevelRequest(id, stars, blockCount);
+        set({ ...applyProgress(response.progress) });
 
-                    // Улучшение уже куплено до максимума
-                    if (!isConsumable && ownedLevel >= (shopItem.maxLevel ?? 1)) {
-                        return { ok: false, reason: 'already-owned' };
-                    }
-                    // Не хватает монет
-                    if (coins < shopItem.price) {
-                        return { ok: false, reason: 'insufficient-coins' };
-                    }
+        const result = response.result;
+        return {
+            stars: result.stars,
+            previousStars: result.previous_stars,
+            isFirst: result.is_first,
+            improved: result.improved,
+            coinsAwarded: result.coins_awarded,
+        };
+    },
 
-                    // Для расходников количество зависит от размера набора
-                    const packSize = shopItem.effect.type === 'hint' ? shopItem.effect.packSize : 1;
-
-                    set({
-                        coins: coins - shopItem.price,
-                        upgrades: isConsumable
-                            ? upgrades
-                            : { ...upgrades, [itemId]: ownedLevel + 1 },
-                        inventory: isConsumable
-                            ? { ...inventory, [itemId]: (inventory[itemId] ?? 0) + packSize }
-                            : inventory,
-                    });
-                    return { ok: true };
-                },
-            },
-        }),
-        {
-            name: 'robot-game-progress',
-            // Сохраняем только данные: функции-действия не должны попадать в localStorage
-            partialize: (state) => ({
-                levels: state.levels,
-                coins: state.coins,
-                coinsEarned: state.coinsEarned,
-                upgrades: state.upgrades,
-                inventory: state.inventory,
-            }),
-        },
-    ),
-);
-
-// Хук только для действий — оптимизация: не перерендеривает при изменении данных
-export const useProgressStoreActions = () =>
-    useProgressStore((state) => state.actions);
+    purchase: async (itemId) => {
+        try {
+            const response = await purchaseRequest(itemId);
+            set({ ...applyProgress(response.progress) });
+            return { ok: true };
+        } catch (error) {
+            if (error instanceof ApiError) {
+                const reason = PURCHASE_REASONS[error.code];
+                if (reason) return { ok: false, reason };
+            }
+            return { ok: false, reason: 'failed' };
+        }
+    },
+}));

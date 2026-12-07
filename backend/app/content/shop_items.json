@@ -1,0 +1,30 @@
+[
+  {
+    "id": "shock-absorber",
+    "price": 120,
+    "category": "upgrade",
+    "max_level": 1,
+    "pack_size": null
+  },
+  {
+    "id": "hint-pack",
+    "price": 50,
+    "category": "consumable",
+    "max_level": null,
+    "pack_size": 3
+  },
+  {
+    "id": "robot-trail",
+    "price": 80,
+    "category": "upgrade",
+    "max_level": 1,
+    "pack_size": null
+  },
+  {
+    "id": "turbo",
+    "price": 100,
+    "category": "upgrade",
+    "max_level": 1,
+    "pack_size": null
+  }
+]

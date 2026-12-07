@@ -9,7 +9,7 @@ import './styles.scss';
 
 /*
 Экран магазина улучшений.
-Баланс и покупки берутся из стора прогресса.
+Баланс, покупки и инвентарь хранятся на сервере.
 Эффекты пока только сохраняются при покупке — подключение в игре отдельно.
 */
 export function Shop() {
@@ -17,13 +17,20 @@ export function Shop() {
     const coins = useProgressStore((state) => state.coins);
     const upgrades = useProgressStore((state) => state.upgrades);
     const inventory = useProgressStore((state) => state.inventory);
-    const purchase = useProgressStore((state) => state.actions.purchase);
+    const purchase = useProgressStore((state) => state.purchase);
 
     // Короткая обратная связь для пользователя (в том числе для скринридеров)
     const [message, setMessage] = useState('');
+    // id товара, покупка которого выполняется прямо сейчас
+    const [purchasingId, setPurchasingId] = useState<string | null>(null);
 
-    const handleBuy = (item: IShopItem) => {
-        const result = purchase(item.id);
+    const handleBuy = async (item: IShopItem) => {
+        if (purchasingId !== null) return;
+        setPurchasingId(item.id);
+        setMessage('');
+
+        const result = await purchase(item.id);
+        setPurchasingId(null);
 
         if (result.ok) {
             setMessage(`${item.name} — куплено`);
@@ -31,8 +38,10 @@ export function Shop() {
             setMessage(`Не хватает ${item.price - coins} монет`);
         } else if (result.reason === 'already-owned') {
             setMessage(`${item.name} уже куплено`);
-        } else {
+        } else if (result.reason === 'unknown-item') {
             setMessage('Товар не найден');
+        } else {
+            setMessage('Покупка не удалась. Попробуйте ещё раз.');
         }
     };
 
@@ -70,10 +79,10 @@ export function Shop() {
                                 <span className="shop__card-price">🪙 {item.price}</span>
                                 <button
                                     className="shop__card-buy"
-                                    disabled={isOwned || !affordable}
-                                    onClick={() => handleBuy(item)}
+                                    disabled={isOwned || !affordable || purchasingId !== null}
+                                    onClick={() => void handleBuy(item)}
                                 >
-                                    {isOwned ? 'Куплено' : affordable ? 'Купить' : `Не хватает ${item.price - coins}`}
+                                    {isOwned ? 'Куплено' : purchasingId === item.id ? '…' : affordable ? 'Купить' : `Не хватает ${item.price - coins}`}
                                 </button>
                             </div>
                         </div>

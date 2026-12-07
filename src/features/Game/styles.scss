@@ -271,6 +271,16 @@
         color: $text-muted;
     }
 
+    // Победа есть, но сервер не принял прогресс
+    &__dialog-warning {
+        width: 100%;
+        color: $error;
+        font-size: $font-size-sm;
+        padding: $space-sm;
+        background: rgba($error, 0.1);
+        border-radius: $radius-sm;
+    }
+
     &__dialog-blocks {
         margin-top: $space-xs;
     }

@@ -86,6 +86,16 @@
             border-color: $accent-primary;
             background: $bg-panel;
         }
+
+        &:disabled {
+            opacity: 0.6;
+        }
+
+        // Поле с ошибкой клиентской валидации
+        &--invalid {
+            border-color: $error;
+            background: $bg-panel;
+        }
     }
 
     &__password-wrapper {
@@ -109,6 +119,13 @@
         border-radius: $radius-sm;
     }
 
+    // Ошибка конкретного поля: короткая строка под инпутом
+    &__field-error {
+        color: $error;
+        font-size: $font-size-sm;
+        font-weight: 400;
+    }
+
     &__submit {
         padding: $space-md;
         background: $accent-primary;
@@ -121,6 +138,11 @@
 
         &:hover {
             opacity: 0.9;
+        }
+
+        &:disabled {
+            opacity: 0.6;
+            cursor: default;
         }
     }
 }

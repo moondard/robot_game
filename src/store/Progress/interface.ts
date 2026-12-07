@@ -3,14 +3,22 @@ import type { ILevelProgress } from '../../interfaces/Level';
 // Результат покупки товара в магазине
 export type PurchaseResult =
     | { ok: true }
-    | { ok: false; reason: 'unknown-item' | 'insufficient-coins' | 'already-owned' };
+    | {
+        ok: false;
+        reason: 'unknown-item' | 'insufficient-coins' | 'already-owned' | 'failed';
+    };
 
-// Результат отметки уровня пройденным: для начисления монет
+// Итог победы: звёзды и монеты начисляет сервер
 export interface ICompleteResult {
+    stars: number;
+    previousStars: number;
     isFirst: boolean;
     improved: boolean;
-    previousStars: number;
+    coinsAwarded: number;
 }
+
+// Состояние загрузки прогресса с сервера
+export type ProgressStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 export interface IProgressStore {
     levels: ILevelProgress[];
@@ -22,9 +30,14 @@ export interface IProgressStore {
     // Запас расходников: id -> количество
     inventory: Record<string, number>;
 
-    actions: {
-        completeLevel: (id: number, stars: number) => ICompleteResult;
-        addCoins: (amount: number) => void;
-        purchase: (itemId: string) => PurchaseResult;
-    };
+    status: ProgressStatus;
+    error: string | null;
+
+    // Загрузить прогресс с сервера (после входа) и сбросить (после выхода)
+    load: () => Promise<void>;
+    reset: () => void;
+
+    // Победа на уровне: сервер сам считает монеты и разблокировку
+    completeLevel: (id: number, stars: number, blockCount: number) => Promise<ICompleteResult>;
+    purchase: (itemId: string) => Promise<PurchaseResult>;
 }

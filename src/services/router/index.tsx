@@ -6,8 +6,9 @@ import { Game } from '../../features/Game';
 import { MainMenu } from '../../features/MainMenu';
 import { LevelMap } from '../../features/LevelMap';
 import { Achievements } from '../../features/Achievements';
+import { Leaderboard } from '../../features/Leaderboard';
 
-import { getUser } from '../session';
+import { useAuthStore } from '../../store/Auth/useAuthStore';
 
 /*
 Экран игры с key по id уровня: смена уровня полностью пересоздаёт
@@ -18,13 +19,20 @@ function GameScreen() {
     return <Game key={id ?? 'none'} />;
 }
 
-/* 
+/*
 Обёртка для защищённых маршрутов
-если пользователь не авторизован — редирект на /login
+пользователь берётся из auth-стора, заполненного при bootstrap приложения;
 replace — чтобы не засорять историю браузера и не застрять в цикле "назад"
 */
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-    return getUser() ? <>{children}</> : <Navigate to="/login" replace />;
+    const user = useAuthStore((state) => state.user);
+    const status = useAuthStore((state) => state.status);
+
+    if (status === 'booting') {
+        return null;
+    }
+
+    return user ? <>{children}</> : <Navigate to="/login" replace />;
 }
 
 /* 
@@ -55,6 +63,11 @@ export function AppRouter() {
                 <Route path="/achievements" element={
                     <ProtectedRoute>
                         <Achievements />
+                    </ProtectedRoute>
+                } />
+                <Route path="/leaderboard" element={
+                    <ProtectedRoute>
+                        <Leaderboard />
                     </ProtectedRoute>
                 } />
                 <Route path="*" element={<Navigate to="/login" replace />} />

@@ -1,0 +1,355 @@
+[
+  {
+    "id": 1,
+    "name": "Первый шаг",
+    "chapter": "basics",
+    "order": 1,
+    "par_blocks": 3,
+    "required_commands": [],
+    "allowed_commands": [
+      "move",
+      "turn"
+    ]
+  },
+  {
+    "id": 2,
+    "name": "Поворот",
+    "chapter": "basics",
+    "order": 2,
+    "par_blocks": 5,
+    "required_commands": [],
+    "allowed_commands": [
+      "move",
+      "turn"
+    ]
+  },
+  {
+    "id": 3,
+    "name": "Обход",
+    "chapter": "basics",
+    "order": 3,
+    "par_blocks": 6,
+    "required_commands": [],
+    "allowed_commands": [
+      "move",
+      "turn"
+    ]
+  },
+  {
+    "id": 4,
+    "name": "Лабиринт",
+    "chapter": "basics",
+    "order": 4,
+    "par_blocks": 10,
+    "required_commands": [],
+    "allowed_commands": [
+      "move",
+      "turn"
+    ]
+  },
+  {
+    "id": 5,
+    "name": "Долгая дорога",
+    "chapter": "basics",
+    "order": 5,
+    "par_blocks": 12,
+    "required_commands": [],
+    "allowed_commands": [
+      "move",
+      "turn"
+    ]
+  },
+  {
+    "id": 6,
+    "name": "Первая монета",
+    "chapter": "collect",
+    "order": 6,
+    "par_blocks": 4,
+    "required_commands": [],
+    "allowed_commands": [
+      "move",
+      "turn",
+      "pick"
+    ]
+  },
+  {
+    "id": 7,
+    "name": "Две монеты",
+    "chapter": "collect",
+    "order": 7,
+    "par_blocks": 8,
+    "required_commands": [],
+    "allowed_commands": [
+      "move",
+      "turn",
+      "pick"
+    ]
+  },
+  {
+    "id": 8,
+    "name": "Углы",
+    "chapter": "collect",
+    "order": 8,
+    "par_blocks": 12,
+    "required_commands": [],
+    "allowed_commands": [
+      "move",
+      "turn",
+      "pick"
+    ]
+  },
+  {
+    "id": 9,
+    "name": "За стенами",
+    "chapter": "collect",
+    "order": 9,
+    "par_blocks": 12,
+    "required_commands": [],
+    "allowed_commands": [
+      "move",
+      "turn",
+      "pick"
+    ]
+  },
+  {
+    "id": 10,
+    "name": "Сокровищница",
+    "chapter": "collect",
+    "order": 10,
+    "par_blocks": 14,
+    "required_commands": [],
+    "allowed_commands": [
+      "move",
+      "turn",
+      "pick"
+    ]
+  },
+  {
+    "id": 11,
+    "name": "Если стена",
+    "chapter": "conditions",
+    "order": 11,
+    "par_blocks": 6,
+    "required_commands": [
+      "if"
+    ],
+    "allowed_commands": [
+      "move",
+      "turn",
+      "if"
+    ]
+  },
+  {
+    "id": 12,
+    "name": "Две стены",
+    "chapter": "conditions",
+    "order": 12,
+    "par_blocks": 10,
+    "required_commands": [
+      "if"
+    ],
+    "allowed_commands": [
+      "move",
+      "turn",
+      "if"
+    ]
+  },
+  {
+    "id": 13,
+    "name": "Коридор",
+    "chapter": "conditions",
+    "order": 13,
+    "par_blocks": 9,
+    "required_commands": [
+      "if"
+    ],
+    "allowed_commands": [
+      "move",
+      "turn",
+      "if"
+    ]
+  },
+  {
+    "id": 14,
+    "name": "Развилка",
+    "chapter": "conditions",
+    "order": 14,
+    "par_blocks": 9,
+    "required_commands": [
+      "if"
+    ],
+    "allowed_commands": [
+      "move",
+      "turn",
+      "if"
+    ]
+  },
+  {
+    "id": 15,
+    "name": "Лабиринт условий",
+    "chapter": "conditions",
+    "order": 15,
+    "par_blocks": 11,
+    "required_commands": [
+      "if"
+    ],
+    "allowed_commands": [
+      "move",
+      "turn",
+      "if"
+    ]
+  },
+  {
+    "id": 16,
+    "name": "Повтори 3 раза",
+    "chapter": "loops",
+    "order": 16,
+    "par_blocks": 2,
+    "required_commands": [
+      "repeat"
+    ],
+    "allowed_commands": [
+      "move",
+      "turn",
+      "repeat"
+    ]
+  },
+  {
+    "id": 17,
+    "name": "Квадрат",
+    "chapter": "loops",
+    "order": 17,
+    "par_blocks": 5,
+    "required_commands": [
+      "repeat"
+    ],
+    "allowed_commands": [
+      "move",
+      "turn",
+      "repeat"
+    ]
+  },
+  {
+    "id": 18,
+    "name": "Прямая",
+    "chapter": "loops",
+    "order": 18,
+    "par_blocks": 2,
+    "required_commands": [
+      "repeat"
+    ],
+    "allowed_commands": [
+      "move",
+      "turn",
+      "repeat"
+    ]
+  },
+  {
+    "id": 19,
+    "name": "Ступени",
+    "chapter": "loops",
+    "order": 19,
+    "par_blocks": 8,
+    "required_commands": [
+      "repeat"
+    ],
+    "allowed_commands": [
+      "move",
+      "turn",
+      "repeat"
+    ]
+  },
+  {
+    "id": 20,
+    "name": "Двойной цикл",
+    "chapter": "loops",
+    "order": 20,
+    "par_blocks": 4,
+    "required_commands": [
+      "repeat"
+    ],
+    "allowed_commands": [
+      "move",
+      "turn",
+      "repeat"
+    ]
+  },
+  {
+    "id": 21,
+    "name": "Экзамен 1",
+    "chapter": "exam",
+    "order": 21,
+    "par_blocks": 12,
+    "required_commands": [],
+    "allowed_commands": [
+      "move",
+      "turn",
+      "pick",
+      "repeat",
+      "if"
+    ]
+  },
+  {
+    "id": 22,
+    "name": "Экзамен 2",
+    "chapter": "exam",
+    "order": 22,
+    "par_blocks": 15,
+    "required_commands": [],
+    "allowed_commands": [
+      "move",
+      "turn",
+      "pick",
+      "repeat",
+      "if"
+    ]
+  },
+  {
+    "id": 23,
+    "name": "Экзамен 3",
+    "chapter": "exam",
+    "order": 23,
+    "par_blocks": 16,
+    "required_commands": [],
+    "allowed_commands": [
+      "move",
+      "turn",
+      "pick",
+      "repeat",
+      "if"
+    ]
+  },
+  {
+    "id": 24,
+    "name": "Экзамен 4",
+    "chapter": "exam",
+    "order": 24,
+    "par_blocks": 20,
+    "required_commands": [],
+    "allowed_commands": [
+      "move",
+      "turn",
+      "pick",
+      "repeat",
+      "if"
+    ]
+  },
+  {
+    "id": 25,
+    "name": "Финальный вызов",
+    "chapter": "exam",
+    "order": 25,
+    "par_blocks": 13,
+    "required_commands": [
+      "if",
+      "repeat"
+    ],
+    "allowed_commands": [
+      "move",
+      "turn",
+      "pick",
+      "repeat",
+      "if"
+    ]
+  }
+]

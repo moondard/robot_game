@@ -13,6 +13,7 @@ export interface IAchievement {
     condition: IAchievementCondition;
 }
 
+// Готовая карточка для UI: определение + текущий прогресс
 export interface IAchievementView {
     achievement: IAchievement;
     current: number;

@@ -33,7 +33,8 @@ import {
     type ProgramIssue,
 } from '../../services/program';
 
-import { useProgressStore, useProgressStoreActions } from '../../store/Progress/useProgressStore';
+import { ApiError } from '../../services/api/client';
+import { useProgressStore } from '../../store/Progress/useProgressStore';
 
 import { Board } from '../../components/Board';
 import { ProgramPanel } from '../../components/ProgramPanel';
@@ -42,7 +43,7 @@ import { CommandPalette } from '../../components/CommandPalette';
 import './styles.scss';
 
 type RunResult =
-    | { status: 'win'; stars: number; coinsEarned: number }
+    | { status: 'win'; stars: number; coinsEarned: number; saveError?: string }
     | { status: 'fail'; reason: string };
 
 type Speed = 1 | 2 | 4;
@@ -159,7 +160,7 @@ export function Game() {
     const levelId = Number(id);
     const level = LEVELS.find((l) => l.id === levelId);
 
-    const { completeLevel, addCoins } = useProgressStoreActions();
+    const completeLevel = useProgressStore((s) => s.completeLevel);
     // Статус уровня в прогрессе: прямой URL не должен открывать заблокированные уровни
     const levelStatus = useProgressStore((s) => s.levels.find((l) => l.id === levelId)?.status);
 
@@ -209,8 +210,8 @@ export function Game() {
         return '';
     }, [runSteps, stepIndex]);
 
-    // Финал прогона: проверка цели, звёзды, монеты
-    const finishRun = (finalState: IRobotState, error?: ExecutionError) => {
+    // Финал прогона: проверка цели, звёзды, сохранение на сервере
+    const finishRun = async (finalState: IRobotState, error?: ExecutionError) => {
         if (!level || finishedRef.current) return;
         finishedRef.current = true;
 
@@ -237,15 +238,20 @@ export function Game() {
             return;
         }
 
-        const completion = completeLevel(level.id, goal.stars);
-        const coinsEarned = completion.isFirst
-            ? goal.stars * 10
-            : completion.improved
-                ? (goal.stars - completion.previousStars) * 5
-                : 0;
-        if (coinsEarned > 0) addCoins(coinsEarned);
-
-        setResult({ status: 'win', stars: goal.stars, coinsEarned });
+        // Прогресс и монеты считает сервер; клиент только показывает результат
+        try {
+            const completion = await completeLevel(level.id, goal.stars, runBlocks);
+            setResult({ status: 'win', stars: goal.stars, coinsEarned: completion.coinsAwarded });
+        } catch (saveError) {
+            setResult({
+                status: 'win',
+                stars: goal.stars,
+                coinsEarned: 0,
+                saveError: saveError instanceof ApiError
+                    ? `Прогресс не сохранён: ${saveError.message}`
+                    : 'Прогресс не сохранён: сервер недоступен. Запусти бэкенд и пройди уровень заново.',
+            });
+        }
     };
 
     // Применить следующий шаг трассировки: остановка на ошибке и на последнем шаге
@@ -254,10 +260,10 @@ export function Game() {
         const step = runSteps[next];
         if (step.event === 'error') {
             setIsPlaying(false);
-            finishRun(step.state, step.error);
+            void finishRun(step.state, step.error);
         } else if (next === runSteps.length - 1) {
             setIsPlaying(false);
-            finishRun(step.state);
+            void finishRun(step.state);
         }
         setStepIndex(next);
     };
@@ -296,7 +302,7 @@ export function Game() {
 
         if (steps.length === 0) {
             // Пустая трассировка: цель проверяется сразу
-            finishRun(level.start);
+            void finishRun(level.start);
             return;
         }
 
@@ -548,13 +554,16 @@ export function Game() {
                                         ))}
                                     </div>
                                     <div className="game__dialog-text">
-                                        {result.coinsEarned > 0
-                                            ? `+${result.coinsEarned} 🪙`
-                                            : 'Монеты за этот уровень уже получены'}
+                                        {result.coinsEarned > 0 && `+${result.coinsEarned} 🪙`}
+                                        {result.coinsEarned === 0 && !result.saveError
+                                            && 'Монеты за этот уровень уже получены'}
                                         <div className="game__dialog-blocks">
                                             Блоков: {runBlocks} / {level.goal.parBlocks}
                                         </div>
                                     </div>
+                                    {result.saveError && (
+                                        <div className="game__dialog-warning">{result.saveError}</div>
+                                    )}
                                     <div className="game__dialog-actions">
                                         <button
                                             className="game__dialog-btn"

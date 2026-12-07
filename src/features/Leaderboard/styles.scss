@@ -1,0 +1,113 @@
+@use '../../styles/variables' as *;
+
+.leaderboard {
+    min-height: 100vh;
+    background: $bg-page;
+    padding: $space-lg $space-md;
+
+    &__header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: $space-md;
+        margin-bottom: $space-lg;
+    }
+
+    &__back {
+        padding: $space-sm $space-md;
+        background: $bg-panel;
+        border: 1px solid $border-color;
+        border-radius: $radius-md;
+        color: $text-muted;
+        font-size: $font-size-sm;
+        font-weight: 600;
+        transition: all 0.2s;
+
+        &:hover {
+            border-color: $accent-primary;
+            color: $text-main;
+        }
+    }
+
+    &__title {
+        font-size: $font-size-xl;
+        font-weight: 700;
+        color: $text-main;
+    }
+
+    &__hint {
+        font-size: $font-size-sm;
+        color: $text-muted;
+    }
+
+    &__status {
+        text-align: center;
+        color: $text-muted;
+        padding: $space-xl $space-md;
+    }
+
+    &__error {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: $space-md;
+        text-align: center;
+        color: $error;
+        padding: $space-lg;
+        background: rgba($error, 0.1);
+        border-radius: $radius-md;
+        max-width: 480px;
+        margin: 0 auto;
+    }
+
+    &__retry {
+        padding: $space-sm $space-lg;
+        background: $accent-primary;
+        color: $text-light;
+        border-radius: $radius-md;
+        font-weight: 700;
+        transition: opacity 0.2s;
+
+        &:hover {
+            opacity: 0.9;
+        }
+    }
+
+    &__table {
+        width: 100%;
+        max-width: 560px;
+        margin: 0 auto;
+        border-collapse: collapse;
+        background: $bg-panel;
+        border-radius: $radius-lg;
+        box-shadow: $shadow-sm;
+        overflow: hidden;
+
+        th {
+            padding: $space-sm $space-md;
+            text-align: left;
+            font-size: $font-size-sm;
+            color: $text-muted;
+            border-bottom: 1px solid $border-color;
+        }
+
+        td {
+            padding: $space-sm $space-md;
+            font-size: $font-size-md;
+            color: $text-main;
+        }
+
+        tbody tr {
+            border-top: 1px solid $border-color;
+        }
+    }
+
+    &__row--me td {
+        background: rgba($accent-primary, 0.12);
+        font-weight: 700;
+    }
+
+    &__rank {
+        width: 48px;
+    }
+}

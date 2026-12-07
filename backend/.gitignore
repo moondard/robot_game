@@ -1,0 +1,9 @@
+# Виртуальное окружение и кэши Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Локальная база данных SQLite
+*.db
+*.db-wal
+*.db-shm
