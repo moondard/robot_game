@@ -1,4 +1,10 @@
-export type AchievementMetric = 'levelsCompleted' | 'totalStars' | 'coinsEarned';
+export type AchievementMetric =
+    | 'levelsCompleted'
+    | 'totalStars'
+    | 'coinsEarned'
+    | 'perfectLevels'
+    | 'upgradesOwned'
+    | 'hintsUsed';
 
 export interface IAchievementCondition {
     metric: AchievementMetric;
