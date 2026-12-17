@@ -1,6 +1,10 @@
+import { useCallback, useEffect, useRef, type RefObject } from 'react';
+
 import { useDroppable } from '@dnd-kit/core';
 
 import type { Command } from '../../interfaces/Level';
+
+import { countBlocks } from '../../services/program';
 
 import './styles.scss';
 
@@ -32,6 +36,8 @@ interface ICommandListProps {
     isRunning: boolean;
     onRemove: (id: string) => void;
     onTimesChange: (id: string, times: number) => void;
+    // Корневому списку нужен ref для автопрокрутки; вложенным не передаётся
+    scrollRef?: RefObject<HTMLDivElement | null>;
 }
 
 const COMMAND_LABELS: Record<string, string> = {
@@ -62,6 +68,7 @@ function CommandList({
     isRunning,
     onRemove,
     onTimesChange,
+    scrollRef,
 }: ICommandListProps) {
     const { setNodeRef, isOver } = useDroppable({ id: zoneId });
     const zoneLabel = zoneId === 'program-root'
@@ -69,6 +76,12 @@ function CommandList({
         : zoneId.startsWith('body-')
             ? 'Тело цикла'
             : 'Тело условия';
+
+    // Объединить drop-реф dnd-kit с ref автопрокрутки корневого списка
+    const setListRef = useCallback((node: HTMLDivElement | null) => {
+        setNodeRef(node);
+        if (scrollRef) scrollRef.current = node;
+    }, [setNodeRef, scrollRef]);
 
     const classes = [
         'program-panel__slots',
@@ -78,7 +91,7 @@ function CommandList({
 
     return (
         <div
-            ref={setNodeRef}
+            ref={setListRef}
             role="group"
             aria-label={zoneLabel}
             className={classes}
@@ -209,6 +222,21 @@ export function ProgramPanel({
     onRemove,
     onTimesChange,
 }: IProgramPanelProps) {
+    // Корневой список прокручивается, когда блоков больше 7
+    const scrollRef = useRef<HTMLDivElement>(null);
+    const blockCount = countBlocks(program);
+    const prevBlockCount = useRef(blockCount);
+
+    // Автопрокрутка вниз при добавлении блоков: новый блок всегда виден.
+    // Удаление и смена числа повторений список не двигают.
+    useEffect(() => {
+        const grew = blockCount > prevBlockCount.current;
+        prevBlockCount.current = blockCount;
+        const node = scrollRef.current;
+        if (!grew || !node) return;
+        node.scrollTo({ top: node.scrollHeight, behavior: 'smooth' });
+    }, [blockCount]);
+
     return (
         <div className="program-panel">
             <h2 className="program-panel__title">Программа</h2>
@@ -221,6 +249,7 @@ export function ProgramPanel({
                 isRunning={isRunning}
                 onRemove={onRemove}
                 onTimesChange={onTimesChange}
+                scrollRef={scrollRef}
             />
         </div>
     );

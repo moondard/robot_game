@@ -64,6 +64,7 @@ export function Shop() {
                     const ownedLevel = upgrades[item.id] ?? 0;
                     const stock = inventory[item.id] ?? 0;
                     const isConsumable = item.category === 'consumable';
+                    const packSize = item.effect.type === 'hint' ? item.effect.packSize : 0;
                     const isOwned = !isConsumable && ownedLevel >= (item.maxLevel ?? 1);
                     const affordable = coins >= item.price;
 
@@ -72,8 +73,11 @@ export function Shop() {
                             <div className="shop__card-icon">{item.icon}</div>
                             <div className="shop__card-name">{item.name}</div>
                             <div className="shop__card-description">{item.description}</div>
-                            {isConsumable && stock > 0 && (
-                                <div className="shop__card-stock">В запасе: {stock}</div>
+                            {item.effect.type === 'hint' && (
+                                <div className="shop__card-note">{packSize} шт. за покупку</div>
+                            )}
+                            {!isConsumable && (
+                                <div className="shop__card-note">Постоянное улучшение</div>
                             )}
                             <div className="shop__card-footer">
                                 <span className="shop__card-price">🪙 {item.price}</span>
@@ -82,7 +86,13 @@ export function Shop() {
                                     disabled={isOwned || !affordable || purchasingId !== null}
                                     onClick={() => void handleBuy(item)}
                                 >
-                                    {isOwned ? 'Куплено' : purchasingId === item.id ? '…' : affordable ? 'Купить' : `Не хватает ${item.price - coins}`}
+                                    {isOwned
+                                        ? 'Активно'
+                                        : purchasingId === item.id
+                                            ? '…'
+                                            : affordable
+                                                ? isConsumable && stock > 0 ? 'Купить ещё' : 'Купить'
+                                                : `Не хватает ${item.price - coins}`}
                                 </button>
                             </div>
                         </div>

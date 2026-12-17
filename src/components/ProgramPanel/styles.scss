@@ -36,6 +36,18 @@
         }
     }
 
+    // Корневой список программы: фиксированная высота под 7 блоков.
+    // 7 строк × 36px + 6 зазоров × 4px + padding 8px×2 + border 2px×2 = 296px.
+    // Панель не меняет размер при добавлении блоков 1–7, палитра и кнопки
+    // запуска не сдвигаются; с 8-го блока появляется внутренний скролл.
+    // Вложенные тела repeat/if прокручиваются вместе с корневым списком.
+    > .program-panel__slots {
+        height: calc(7 * 36px + 6 * #{$space-xs} + #{$space-sm} * 2 + 4px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-gutter: stable;
+    }
+
     &__empty {
         padding: $space-md;
         text-align: center;
@@ -53,7 +65,9 @@
         display: flex;
         align-items: center;
         gap: $space-sm;
-        padding: $space-sm $space-md;
+        // Единая высота строки: 36px - padding 8px - border 4px = 24px контента
+        min-height: 36px;
+        padding: $space-xs $space-md;
         background: $bg-panel;
         border-radius: $radius-sm;
         border: 2px solid $border-color;

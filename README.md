@@ -1,75 +1,43 @@
-# React + TypeScript + Vite
+# Robot Programmer
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Учебная игра: программируешь робота блоками, ведёшь его к выходу, собираешь монеты
+и покупаешь улучшения в магазине.
 
-Currently, two official plugins are available:
+- **Фронтенд:** React + TypeScript + Vite + Zustand (папка `src/`)
+- **Бэкенд:** FastAPI + SQLAlchemy + Alembic + SQLite (папка `backend/`)
+- Прогресс, монеты и покупки хранятся на сервере, аккаунты — с JWT-сессией.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Запуск
 
-## React Compiler
+Требования: Node.js 20+, Python 3.12+.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm install   # зависимости фронтенда
+npm run dev   # фронтенд + бэкенд одной командой
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+- Фронтенд: http://localhost:5173
+- API: http://localhost:8000/api (проверка: `/api/health`)
+- Документация API: http://localhost:8000/docs
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+Первый запуск сам создаст `backend/.venv` и установит Python-зависимости,
+затем применит миграции и поднимет сервер.
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Команды
 
-```
+| Команда | Что делает |
+|---|---|
+| `npm run dev` | Фронтенд + бэкенд вместе (Vite и API в одном терминале) |
+| `npm run dev:web` | Только фронтенд |
+| `npm run dev:backend` | Только бэкенд (при отсутствии `backend/.venv` создаст его сам) |
+| `npm run setup:backend` | Создать/обновить venv и зависимости бэкенда |
+| `npm run build` | Сборка фронтенда (typecheck + vite build) |
+| `npm run lint` | ESLint |
+
+## Полезно знать
+
+- `backend/.venv` и `backend/robot_game.db` не коммитятся: база создаётся миграциями,
+  окружение — командой `setup:backend`.
+- Запуск бэкенда вручную: `backend\.venv\Scripts\python.exe backend\run.py`
+  (миграции + `uvicorn app.main:app --reload --port 8000`).
+- После изменения `backend/requirements.txt` выполни `npm run setup:backend`.

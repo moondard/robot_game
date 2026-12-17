@@ -6,6 +6,7 @@ import type {
     ExecutionError,
     ExecutionEvent,
     GoalFailure,
+    IExecutionOptions,
     IExecutionResult,
     IExecutionStep,
     IGoalParams,
@@ -51,15 +52,23 @@ function isWallAhead(state: IRobotState, grid: CellType[][]): boolean {
 (path: от корня программы до текущего блока). Управляющие блоки
 (repeat/if) порождают события enter/exit, поэтому видны в отладчике.
 
+Амортизатор (options.wallInsurance): первое столкновение со стеной за запуск
+поглощается — робот остаётся на месте, программа продолжает выполняться.
+
 Ошибки: стена впереди или превышение лимита событий — выполнение останавливается.
 */
-export function execute(program: Command[], level: ILevel): IExecutionResult {
+export function execute(
+    program: Command[],
+    level: ILevel,
+    options: IExecutionOptions = {},
+): IExecutionResult {
     const steps: IExecutionStep[] = [];
     const usedCommands = new Set<AllowedCommand>();
 
     let state: IRobotState = { ...level.start };
     let grid: CellType[][] = level.grid.map((row) => [...row]);
     let eventCount = 0;
+    let wallInsuranceUsed = false;
 
     const snapshot = () => grid.map((row) => [...row]);
 
@@ -87,6 +96,17 @@ export function execute(program: Command[], level: ILevel): IExecutionResult {
             switch (cmd.type) {
                 case 'move': {
                     if (isWallAhead(state, grid)) {
+                        // Амортизатор: первое столкновение за запуск не завершает программу
+                        if (options.wallInsurance && !wallInsuranceUsed) {
+                            wallInsuranceUsed = true;
+                            push(
+                                'state',
+                                cmd.id,
+                                [...path, cmd.id],
+                                { kind: 'blocked', at: { x: state.x, y: state.y }, absorbed: true },
+                            );
+                            break;
+                        }
                         push('error', cmd.id, [...path, cmd.id], { kind: 'blocked', at: { x: state.x, y: state.y } }, 'wall');
                         return false;
                     }

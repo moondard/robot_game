@@ -1,11 +1,6 @@
+import type { IAuthResponse } from '../../interfaces/Auth';
 import type { IUser } from '../../interfaces/User';
 import { apiRequest } from './client';
-
-export interface IAuthResponse {
-  access_token: string;
-  token_type: string;
-  user: IUser;
-}
 
 export function registerUser(nickname: string, email: string, password: string): Promise<IAuthResponse> {
   return apiRequest('/auth/register', { method: 'POST', body: { nickname, email, password } });

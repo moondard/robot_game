@@ -91,10 +91,10 @@
         flex: 1;
     }
 
-    &__card-stock {
-        font-size: $font-size-sm;
-        font-weight: 700;
-        color: $accent-secondary;
+    // Пометка «Постоянное улучшение» на карточках одноразовых товаров
+    &__card-note {
+        font-size: 13px;
+        color: $text-muted;
     }
 
     &__card-footer {

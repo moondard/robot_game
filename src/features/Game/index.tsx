@@ -44,7 +44,7 @@ import './styles.scss';
 
 type RunResult =
     | { status: 'win'; stars: number; coinsEarned: number; saveError?: string }
-    | { status: 'fail'; reason: string };
+    | { status: 'fail'; reason: string; absorbed: boolean };
 
 type Speed = 1 | 2 | 4;
 
@@ -101,7 +101,9 @@ function stepToLog(step: IExecutionStep): string | null {
         case 'move':
             return `Шаг вперёд → (${note.to.x}, ${note.to.y})`;
         case 'blocked':
-            return 'Стена! Робот не может пройти';
+            return note.absorbed
+                ? '🛡️ Амортизатор: удар поглощён, робот остался на месте'
+                : 'Стена! Робот не может пройти';
         case 'turn':
             return `Поворот → ${RU_DIRECTIONS[note.to] ?? note.to}`;
         case 'pick':
@@ -150,6 +152,11 @@ function formatFailures(failures: GoalFailure[], state: IRobotState, level: ILev
     return parts.join('. ');
 }
 
+// Первый удар в прогоне поглощён амортизатором
+function hasAbsorbedHit(steps: IExecutionStep[]): boolean {
+    return steps.some((step) => step.note?.kind === 'blocked' && step.note.absorbed === true);
+}
+
 /*
 Экран игры: поле, робот, редактор программы, отладчик.
 Запуск → трассировка шагов → плейбек с паузой/шагом/скоростью → проверка цели.
@@ -163,6 +170,15 @@ export function Game() {
     const completeLevel = useProgressStore((s) => s.completeLevel);
     // Статус уровня в прогрессе: прямой URL не должен открывать заблокированные уровни
     const levelStatus = useProgressStore((s) => s.levels.find((l) => l.id === levelId)?.status);
+    // Эффекты магазина читаются из серверного прогресса
+    const upgrades = useProgressStore((s) => s.upgrades);
+    const turboOwned = (upgrades['turbo'] ?? 0) > 0;
+    const hasShockAbsorber = (upgrades['shock-absorber'] ?? 0) > 0;
+    // Подсказки: запас расходника, открытые уровни и всего потрачено
+    const hintsLeft = useProgressStore((s) => s.inventory['hint-pack'] ?? 0);
+    const hintLevels = useProgressStore((s) => s.hintLevels);
+    const hintsUsed = useProgressStore((s) => s.hintsUsed);
+    const openHint = useProgressStore((s) => s.openHint);
 
     // Программа игрока
     const [program, setProgram] = useState<Command[]>([]);
@@ -176,6 +192,12 @@ export function Game() {
     const [runBlocks, setRunBlocks] = useState(0);
     const [result, setResult] = useState<RunResult | null>(null);
     const [runError, setRunError] = useState<string | null>(null);
+    // Подсказка уровня: запрос в процессе и ошибка последней попытки
+    const [hintLoading, setHintLoading] = useState(false);
+    const [hintError, setHintError] = useState<string | null>(null);
+    // Амортизатор срабатывает один раз за сессию уровня: сбрасывается
+    // только при размонтировании Game (выход на карту/меню/другой уровень)
+    const [absorberSpent, setAbsorberSpent] = useState(false);
     const finishedRef = useRef(false);
     // После drag&drop подавляем клик по блоку палитры (click срабатывает после pointerup)
     const suppressClickRef = useRef(false);
@@ -199,6 +221,12 @@ export function Game() {
     const totalCoins = level ? countCoinsOnLevel(level) : 0;
     const required = level?.goal.requiredCommands ?? [];
     const isRunning = runSteps !== null && result === null;
+    // Скорость проигрывания: переключатель появляется только после покупки турбо
+    const playbackSpeed = turboOwned ? speed : 1;
+    // Подсказка уровня уже открыта (оплачена ранее)
+    const hintUnlocked = hintLevels.includes(levelId);
+    // Амортизатор доступен: куплен и ещё не сработал на этом уровне
+    const absorberAvailable = hasShockAbsorber && !absorberSpent;
 
     // Лог: последний шаг с текстом (exit-события текст не меняют)
     const log = useMemo(() => {
@@ -211,15 +239,22 @@ export function Game() {
     }, [runSteps, stepIndex]);
 
     // Финал прогона: проверка цели, звёзды, сохранение на сервере
-    const finishRun = async (finalState: IRobotState, error?: ExecutionError) => {
+    const finishRun = async (
+        finalState: IRobotState,
+        error?: ExecutionError,
+        absorbed = false,
+    ) => {
         if (!level || finishedRef.current) return;
         finishedRef.current = true;
 
         if (error) {
             setResult({
                 status: 'fail',
+                absorbed,
                 reason: error === 'wall'
-                    ? 'Робот врезался в стену'
+                    ? absorbed
+                        ? 'Первый удар поглощён, но второе столкновение завершило программу'
+                        : 'Робот врезался в стену'
                     : 'Слишком много шагов выполнения',
             });
             return;
@@ -233,6 +268,7 @@ export function Game() {
         if (!goal.success) {
             setResult({
                 status: 'fail',
+                absorbed,
                 reason: formatFailures(goal.failures, finalState, level),
             });
             return;
@@ -258,12 +294,13 @@ export function Game() {
     const applyNext = (next: number) => {
         if (!runSteps) return;
         const step = runSteps[next];
+        const absorbed = hasAbsorbedHit(runSteps);
         if (step.event === 'error') {
             setIsPlaying(false);
-            void finishRun(step.state, step.error);
+            void finishRun(step.state, step.error, absorbed);
         } else if (next === runSteps.length - 1) {
             setIsPlaying(false);
-            void finishRun(step.state);
+            void finishRun(step.state, undefined, absorbed);
         }
         setStepIndex(next);
     };
@@ -273,7 +310,7 @@ export function Game() {
         if (!isPlaying || !runSteps) return;
         if (stepIndex >= runSteps.length - 1) return;
 
-        const delay = 520 / speed;
+        const delay = 520 / playbackSpeed;
         const timer = window.setTimeout(() => {
             applyNext(stepIndex + 1);
         }, delay);
@@ -293,7 +330,14 @@ export function Game() {
         setRunError(null);
         finishedRef.current = false;
 
-        const { steps, usedCommands: used } = execute(program, level);
+        // Амортизатор: без него первое же столкновение завершает прогон
+        const { steps, usedCommands: used } = execute(program, level, {
+            wallInsurance: absorberAvailable,
+        });
+        // Поглощённый удар в трассировке — амортизатор потрачен до конца сессии уровня
+        if (absorberAvailable && hasAbsorbedHit(steps)) {
+            setAbsorberSpent(true);
+        }
         setUsedCommands(used);
         setRunBlocks(countBlocks(program));
         setRunSteps(steps);
@@ -322,6 +366,22 @@ export function Game() {
     const handleReset = () => {
         handleStop();
         setProgram([]);
+    };
+
+    // Использовать подсказку: сервер списывает 1 из инвентаря
+    const handleUseHint = async () => {
+        if (!level || hintLoading || hintsLeft === 0) return;
+        setHintLoading(true);
+        setHintError(null);
+
+        const hintResult = await openHint(level.id);
+        setHintLoading(false);
+
+        if (!hintResult.ok) {
+            setHintError(hintResult.reason === 'no-hints'
+                ? 'Подсказки закончились — купи набор в магазине'
+                : 'Не удалось открыть подсказку. Попробуйте ещё раз.');
+        }
     };
 
     const handleStep = () => {
@@ -463,8 +523,42 @@ export function Game() {
                                     {' '}· 3★ ≤ {par} · 2★ ≤ {tolerance}
                                 </span>
                             </div>
+                            {hasShockAbsorber && (
+                                <div className="game__goal-upgrade">
+                                    {absorberAvailable
+                                        ? '🛡️ Амортизатор активен'
+                                        : '🛡️ Амортизатор уже сработал на этом уровне'}
+                                </div>
+                            )}
                             {level.hint && (
-                                <div className="game__goal-hint">💡 {level.hint}</div>
+                                hintUnlocked ? (
+                                    <>
+                                        <div className="game__goal-hint">💡 {level.hint}</div>
+                                        <div className="game__goal-hint-count">
+                                            Подсказки: осталось {hintsLeft} · использовано {hintsUsed}
+                                        </div>
+                                    </>
+                                ) : hintsLeft > 0 ? (
+                                    <button
+                                        className="game__hint-btn"
+                                        onClick={handleUseHint}
+                                        disabled={hintLoading || isRunning}
+                                    >
+                                        {hintLoading
+                                            ? '…'
+                                            : `💡 Использовать 1 подсказку (осталось ${hintsLeft})`}
+                                    </button>
+                                ) : (
+                                    <button
+                                        className="game__hint-btn game__hint-btn--shop"
+                                        onClick={() => navigate('/shop')}
+                                    >
+                                        💡 Подсказок нет — купить в магазине
+                                    </button>
+                                )
+                            )}
+                            {hintError && (
+                                <div className="game__hint-error">{hintError}</div>
                             )}
                         </section>
 
@@ -477,9 +571,9 @@ export function Game() {
                         />
                         <CommandPalette allowed={level.allowedCommands} onAdd={handleAdd} />
 
-                        {runSteps !== null && (
+                        {turboOwned && runSteps !== null && (
                             <div className="game__speed">
-                                Скорость:{' '}
+                                ⚡ Скорость:{' '}
                                 {([1, 2, 4] as Speed[]).map((s) => (
                                     <button
                                         key={s}
@@ -577,18 +671,50 @@ export function Game() {
                                         >
                                             Следующий уровень →
                                         </button>
+                                        <button
+                                            className="game__dialog-btn game__dialog-btn--map"
+                                            onClick={() => navigate('/map')}
+                                        >
+                                            🗺 К карте уровней
+                                        </button>
                                     </div>
                                 </>
                             ) : (
                                 <>
-                                    <div className="game__dialog-title">😕 Не получилось</div>
-                                    <div className="game__dialog-text">{result.reason}</div>
+                                    <div className="game__dialog-title">
+                                        {result.absorbed ? '🛡️ Амортизатор помог' : '😕 Не получилось'}
+                                    </div>
+                                    {/* При поглощённом ударе техническая причина не показывается */}
+                                    {!result.absorbed && (
+                                        <div className="game__dialog-text">{result.reason}</div>
+                                    )}
+                                    <div className="game__dialog-note">
+                                        {result.absorbed
+                                            ? 'Первый удар поглощён. Программа сохранена — исправь её и запусти снова'
+                                            : 'Программа сбрасывается — начни уровень заново'}
+                                    </div>
                                     <div className="game__dialog-actions">
+                                        {/* Продолжить редактирование можно только в прогоне,
+                                            где амортизатор реально поглотил удар */}
+                                        {result.absorbed && (
+                                            <button
+                                                className="game__dialog-btn game__dialog-btn--primary"
+                                                onClick={handleStop}
+                                            >
+                                                ✏️ Продолжить редактирование
+                                            </button>
+                                        )}
                                         <button
-                                            className="game__dialog-btn"
-                                            onClick={() => setResult(null)}
+                                            className={`game__dialog-btn ${result.absorbed ? '' : 'game__dialog-btn--primary'}`}
+                                            onClick={handleReset}
                                         >
-                                            Понятно
+                                            ↺ Начать заново
+                                        </button>
+                                        <button
+                                            className="game__dialog-btn game__dialog-btn--map"
+                                            onClick={() => navigate('/map')}
+                                        >
+                                            🗺 К карте уровней
                                         </button>
                                     </div>
                                 </>

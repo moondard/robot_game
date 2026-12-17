@@ -1,6 +1,6 @@
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from .models import User
 
@@ -55,6 +55,9 @@ class ProgressOut(BaseModel):
     coins_earned: int
     upgrades: dict[str, int]
     inventory: dict[str, int]
+    # Уровни, для которых открыта подсказка, и всего потрачено подсказок
+    hint_levels: list[int] = Field(default_factory=list)
+    hints_used: int = 0
     total_stars: int
     completed_levels: int
 
@@ -83,6 +86,12 @@ class PurchaseIn(BaseModel):
 
 class PurchaseOut(BaseModel):
     item_id: str
+    progress: ProgressOut
+
+
+class HintOut(BaseModel):
+    """Результат использования подсказки: новый снимок прогресса."""
+
     progress: ProgressOut
 
 

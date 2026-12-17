@@ -67,6 +67,13 @@
         background: $bg-panel;
         border-radius: $radius-lg;
         box-shadow: $shadow-md;
+        // Панель остаётся на виду при прокрутке страницы (сброс на мобильных ниже)
+        position: sticky;
+        top: $space-lg;
+
+        @media (max-width: 900px) {
+            position: static;
+        }
     }
 
     &__log {
@@ -124,6 +131,48 @@
     &__goal-hint {
         font-size: $font-size-sm;
         color: $text-muted;
+    }
+
+    // Счётчик подсказок: остаток и всего потрачено
+    &__goal-hint-count {
+        font-size: 13px;
+        color: $text-muted;
+    }
+
+    // Купленные улучшения в панели задания
+    &__goal-upgrade {
+        font-size: $font-size-sm;
+        color: $text-muted;
+    }
+
+    // Кнопка использования подсказки / перехода в магазин
+    &__hint-btn {
+        align-self: flex-start;
+        margin-top: $space-xs;
+        padding: $space-xs $space-sm;
+        background: $bg-input;
+        color: $text-main;
+        border-radius: $radius-sm;
+        font-size: $font-size-sm;
+        font-weight: 600;
+
+        &:hover:not(:disabled) {
+            background: $border-color;
+        }
+
+        &:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        &--shop {
+            color: $text-muted;
+        }
+    }
+
+    &__hint-error {
+        font-size: $font-size-sm;
+        color: $error;
     }
 
     // Управление выполнением
@@ -287,6 +336,7 @@
 
     &__dialog-actions {
         display: flex;
+        flex-wrap: wrap;
         gap: $space-sm;
         width: 100%;
     }
@@ -311,5 +361,27 @@
                 opacity: 0.9;
             }
         }
+
+        // Кнопка «К карте уровней»: отдельная строка под основными действиями
+        &--map {
+            flex: 1 1 100%;
+            background: transparent;
+            border: 2px solid $border-color;
+            color: $text-muted;
+
+            &:hover {
+                background: $bg-input;
+                color: $text-main;
+            }
+        }
+    }
+
+    // Подсказка в диалоге поражения: программа сбрасывается
+    &__dialog-note {
+        padding: $space-xs $space-md;
+        background: $bg-page;
+        border-radius: $radius-sm;
+        font-size: $font-size-sm;
+        color: $text-muted;
     }
 }

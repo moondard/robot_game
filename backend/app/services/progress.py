@@ -1,8 +1,9 @@
 """
 Бизнес-логика прогресса: загрузка снимка, завершение уровня, покупки.
 
-Экономика совпадает с прежней клиентской:
-- первое прохождение уровня: stars * 10 монет;
+Экономика:
+- первое прохождение: stars * 10 + coins_total * 10
+  (coins_total — монеты уровня; все они обязательны для победы);
 - улучшение звёзд: (stars - previous_stars) * 5;
 - повтор без улучшения: 0.
 
@@ -15,16 +16,20 @@ from sqlalchemy.orm import Session
 
 from .. import errors
 from ..catalog import get_level, get_shop_item, previous_level_id
-from ..models import User, UserInventory, UserLevel, UserUpgrade
-from ..schemas import CompleteOut, CompleteResultOut, LevelProgressOut, ProgressOut, PurchaseOut
+from ..models import User, UserInventory, UserLevel, UserLevelHint, UserUpgrade
+from ..schemas import CompleteOut, CompleteResultOut, HintOut, LevelProgressOut, ProgressOut, PurchaseOut
 
 MIN_STARS = 1
 MAX_STARS = 3
 MIN_BLOCKS = 1
 MAX_BLOCKS = 200
 
+# Товар «Набор подсказок»: расходник, из которого списывается по одной
+HINT_ITEM_ID = "hint-pack"
+
 COINS_PER_STAR_FIRST = 10
 COINS_PER_IMPROVED_STAR = 5
+COINS_PER_PICKUP = 10
 
 
 def _now() -> datetime:
@@ -42,9 +47,14 @@ def build_progress(db: Session, user: User) -> ProgressOut:
     inventory_rows = db.scalars(
         select(UserInventory).where(UserInventory.user_id == user.id)
     ).all()
+    hint_rows = db.scalars(
+        select(UserLevelHint).where(UserLevelHint.user_id == user.id)
+    ).all()
+    hint_levels = sorted(row.level_id for row in hint_rows)
 
     level_entries = [
-        LevelProgressOut(level_id=row.level_id, stars=row.stars, best_blocks=row.best_blocks)
+        LevelProgressOut(level_id=row.level_id, stars=row.stars,
+                         best_blocks=row.best_blocks)
         for row in level_rows
     ]
 
@@ -54,6 +64,8 @@ def build_progress(db: Session, user: User) -> ProgressOut:
         coins_earned=user.coins_earned,
         upgrades={row.item_id: row.level for row in upgrade_rows},
         inventory={row.item_id: row.quantity for row in inventory_rows},
+        hint_levels=hint_levels,
+        hints_used=len(hint_levels),
         total_stars=sum(entry.stars for entry in level_entries),
         completed_levels=len(level_entries),
     )
@@ -67,7 +79,8 @@ def complete_level(
     block_count: int,
 ) -> CompleteOut:
     """Победа на уровне: валидация, разблокировка, начисление звёзд и монет."""
-    if get_level(level_id) is None:
+    level = get_level(level_id)
+    if level is None:
         raise errors.api_error(404, "LEVEL_NOT_FOUND")
     if not MIN_STARS <= stars <= MAX_STARS:
         raise errors.api_error(422, "STARS_INVALID")
@@ -87,7 +100,9 @@ def complete_level(
     improved = stars > previous_stars
 
     if is_first:
-        coins_awarded = stars * COINS_PER_STAR_FIRST
+        # Звёзды + бонус за монеты уровня (все монеты обязательны для победы)
+        coins_awarded = stars * COINS_PER_STAR_FIRST + \
+            level["coins_total"] * COINS_PER_PICKUP
         best_stars = stars
         db.add(UserLevel(
             user_id=user.id,
@@ -155,7 +170,8 @@ def purchase_item(db: Session, user: User, item_id: str) -> PurchaseOut:
         pack_size = item["pack_size"] or 1
         inventory_item = db.get(UserInventory, (user.id, item_id))
         if inventory_item is None:
-            db.add(UserInventory(user_id=user.id, item_id=item_id, quantity=pack_size))
+            db.add(UserInventory(user_id=user.id,
+                   item_id=item_id, quantity=pack_size))
         else:
             inventory_item.quantity += pack_size
     elif upgrade is None:
@@ -167,3 +183,44 @@ def purchase_item(db: Session, user: User, item_id: str) -> PurchaseOut:
     db.refresh(user)
 
     return PurchaseOut(item_id=item_id, progress=build_progress(db, user))
+
+
+def use_hint(db: Session, user: User, level_id: int) -> HintOut:
+    """Использовать подсказку уровня: списать 1 из инвентаря и запомнить открытие.
+
+    Подсказка открывается один раз за уровень: повторный запрос не списывает
+    ещё одну из инвентаря.
+    """
+    if get_level(level_id) is None:
+        raise errors.api_error(404, "LEVEL_NOT_FOUND")
+
+    # Подсказку нельзя потратить на заблокированный уровень
+    previous_id = previous_level_id(level_id)
+    if previous_id is not None:
+        previous = db.get(UserLevel, (user.id, previous_id))
+        if previous is None:
+            raise errors.api_error(403, "LEVEL_LOCKED")
+
+    # Уже открытая подсказка: прогресс отдаём без списания
+    existing = db.get(UserLevelHint, (user.id, level_id))
+    if existing is not None:
+        return HintOut(progress=build_progress(db, user))
+
+    # Атомарное списание: условие в UPDATE защищает от гонки и отрицательного запаса
+    spend = db.execute(
+        update(UserInventory)
+        .where(
+            UserInventory.user_id == user.id,
+            UserInventory.item_id == HINT_ITEM_ID,
+            UserInventory.quantity > 0,
+        )
+        .values(quantity=UserInventory.quantity - 1)
+    )
+    if spend.rowcount == 0:
+        db.rollback()
+        raise errors.api_error(409, "NO_HINTS")
+
+    db.add(UserLevelHint(user_id=user.id, level_id=level_id, used_at=_now()))
+    db.commit()
+
+    return HintOut(progress=build_progress(db, user))

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { fetchLeaderboard } from '../../services/api/leaderboard';
-import type { ILeaderboardEntry } from '../../services/api/leaderboard';
+import type { ILeaderboardEntry } from '../../interfaces/Leaderboard';
 import { useAuthStore } from '../../store/Auth/useAuthStore';
 
 import './styles.scss';

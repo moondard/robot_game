@@ -5,8 +5,8 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..deps import get_current_user
 from ..models import User
-from ..schemas import CompleteIn, CompleteOut, ProgressOut
-from ..services.progress import build_progress, complete_level
+from ..schemas import CompleteIn, CompleteOut, HintOut, ProgressOut
+from ..services.progress import build_progress, complete_level, use_hint
 
 router = APIRouter()
 
@@ -27,3 +27,12 @@ def complete_level_route(
     db: Session = Depends(get_db),
 ) -> CompleteOut:
     return complete_level(db, user, level_id, payload.stars, payload.block_count)
+
+
+@router.post("/levels/{level_id}/hint", response_model=HintOut)
+def use_hint_route(
+    level_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> HintOut:
+    return use_hint(db, user, level_id)

@@ -2,8 +2,13 @@ import { create } from 'zustand';
 
 import { LEVELS } from '../../data/Levels';
 import { ApiError } from '../../services/api/client';
-import { completeLevelRequest, fetchProgress, purchaseRequest } from '../../services/api/progress';
-import type { IServerProgress } from '../../services/api/progress';
+import {
+    completeLevelRequest,
+    fetchProgress,
+    openHintRequest,
+    purchaseRequest,
+} from '../../services/api/progress';
+import type { IServerProgress } from '../../interfaces/Progress';
 
 import type { IProgressStore } from './interface';
 
@@ -17,6 +22,8 @@ function createEmptyState() {
         coinsEarned: 0,
         upgrades: {},
         inventory: {},
+        hintLevels: [],
+        hintsUsed: 0,
     };
 }
 
@@ -53,6 +60,8 @@ function applyProgress(progress: IServerProgress): Partial<IProgressStore> {
         coinsEarned: progress.coins_earned,
         upgrades: progress.upgrades,
         inventory: progress.inventory,
+        hintLevels: progress.hint_levels,
+        hintsUsed: progress.hints_used,
     };
 }
 
@@ -114,6 +123,19 @@ export const useProgressStore = create<IProgressStore>()((set, get) => ({
             if (error instanceof ApiError) {
                 const reason = PURCHASE_REASONS[error.code];
                 if (reason) return { ok: false, reason };
+            }
+            return { ok: false, reason: 'failed' };
+        }
+    },
+
+    openHint: async (levelId) => {
+        try {
+            const response = await openHintRequest(levelId);
+            set({ ...applyProgress(response.progress) });
+            return { ok: true };
+        } catch (error) {
+            if (error instanceof ApiError && error.code === 'NO_HINTS') {
+                return { ok: false, reason: 'no-hints' };
             }
             return { ok: false, reason: 'failed' };
         }

@@ -8,6 +8,9 @@ export type PurchaseResult =
         reason: 'unknown-item' | 'insufficient-coins' | 'already-owned' | 'failed';
     };
 
+// Результат использования подсказки
+export type HintUseResult = { ok: true } | { ok: false; reason: 'no-hints' | 'failed' };
+
 // Итог победы: звёзды и монеты начисляет сервер
 export interface ICompleteResult {
     stars: number;
@@ -29,6 +32,9 @@ export interface IProgressStore {
     upgrades: Record<string, number>;
     // Запас расходников: id -> количество
     inventory: Record<string, number>;
+    // Уровни, для которых открыта подсказка, и всего потрачено подсказок
+    hintLevels: number[];
+    hintsUsed: number;
 
     status: ProgressStatus;
     error: string | null;
@@ -40,4 +46,6 @@ export interface IProgressStore {
     // Победа на уровне: сервер сам считает монеты и разблокировку
     completeLevel: (id: number, stars: number, blockCount: number) => Promise<ICompleteResult>;
     purchase: (itemId: string) => Promise<PurchaseResult>;
+    // Открыть подсказку уровня: списывает 1 из инвентаря на сервере
+    openHint: (levelId: number) => Promise<HintUseResult>;
 }

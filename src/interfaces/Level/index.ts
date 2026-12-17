@@ -59,16 +59,26 @@ export interface IRobotState {
 /*
 Структурированное описание шага выполнения.
 Движок не знает русских текстов — UI локализует по note.kind.
+blocked.absorbed — столкновение поглощено амортизатором, робот остался на месте.
 */
 export type IStepNote =
     | { kind: 'move'; from: { x: number; y: number }; to: { x: number; y: number } }
-    | { kind: 'blocked'; at: { x: number; y: number } }
+    | { kind: 'blocked'; at: { x: number; y: number }; absorbed?: boolean }
     | { kind: 'turn'; from: Direction; to: Direction }
     | { kind: 'pick'; collected: boolean }
     | { kind: 'repeat-iteration'; index: number; total: number }
     | { kind: 'if-check'; result: boolean }
     | { kind: 'exit' }
     | { kind: 'limit' };
+
+/*
+Опции запуска: эффекты магазина, подключаемые к движку.
+wallInsurance — амортизатор: первое столкновение со стеной за запуск
+не завершает программу.
+*/
+export interface IExecutionOptions {
+    wallInsurance?: boolean;
+}
 
 export type ExecutionEvent = 'enter' | 'state' | 'exit' | 'error';
 
